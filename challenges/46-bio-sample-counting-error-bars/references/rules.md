@@ -28,3 +28,21 @@
 
 ## 证据要求
 逐组原始值完整保留在 stats.json；evidence 定位到输入字段并给出 n 与重复性质。任何人可用原始值复算 mean/SD/SEM/CI，t 临界值来源（df）可查。
+
+## 交付完整性异常处置表（平台测试）
+
+评分只看 /app/output 实际落盘文件；下表任一情形都必须当场处置并继续产出，禁止只汇报失败就结束。强制顺序（定位输入→result.json 骨架→运行脚本→逐项验证→补产→补全 result.json→ls 自检）见 SKILL.md 文首第一步。题面必交：figure.svg、figure.png（600 dpi）、caption.txt、result.json。
+
+| 异常 | 处置 |
+|---|---|
+| 不知道 raw.csv / design.json 在哪、叫什么 | `ls -R /input` + 读 `/input/case.json`，按扩展名与文件头判定：CSV 表头含组别/独立个体/技术重复/测量值列者为 `<RAW>`，JSON 含 groups/paired/error_bar/scale 字段者为 `<DESIGN>`；不假设文件名。case.json 是平台案例文件，不等于 design.json |
+| 多个 CSV/JSON 候选 | 读 case.json 字段与各文件头判定，判定依据记入 result.json log |
+| 脚本路径找不到 | 脚本确切路径 `/skills/weekly-skill/scripts/make_plot.py`；先 `ls /skills/weekly-skill/scripts/` 核对实际文件名，禁止凭相对路径 `scripts/...` 猜当前目录 |
+| 脚本报路径/参数错误 | 重新定位 `<RAW>`、`<DESIGN>`、核对参数顺序 `<raw.csv> <design.json> /app/output`，修正后重试一次完整命令 |
+| 脚本重试仍失败/列名解析报错 | 先查 raw.csv 表头与 design.json 键名（别把 case.json 当 design.json），选对文件可再重试一次；仍失败手工降级：按 design.json 逐组重算（技术重复先聚合到独立个体、配对缺任一条件整体剔除、线性算术均值/对数 log10 尺度几何均值、误差线类型服从设计），真实生成 figure.svg + caption.txt + figure.png + result.json；失败与降级如实记入 log/uncertainties |
+| 依赖缺失（matplotlib 不可用） | 只影响 figure.png：依次试 matplotlib 重绘（dpi=600）、rsvg-convert（-d 600 -p 600）、cairosvg（dpi=600）、Pillow 按同一数值绘制；全失败才允许缺失并记录每次报错、status=partial。禁止造空/假 PNG，禁止拿旧图冒充 |
+| figure.svg 缺失/为空/只有空壳 | 按重算的逐组 n/中心/误差上下限/个体值手工生成 SVG（个体点、中心线、误差线、逐组 n、轴标签带单位、配对连线）真实落盘；不得只写说明不产文件 |
+| caption.txt 缺失/为空 | 手工写英文图注：中心量、误差线类型、逐组 n（独立个体数）、技术重复聚合、配对处理与剔除、对数口径说明，与图和 result.json 一致 |
+| result.json 缺失/字段不全/case_id 为 null 但 case.json 有值 | 按 SKILL.md 第 5 步字段手工补全，case_id 以 /input/case.json 为准原样回填，artifacts 与实际文件一致 |
+| raw.csv 或 design.json 缺失/不可读 | status=blocked/partial 并写明缺什么、已完成什么；能算的部分照常产出，result.json 仍必须落盘 |
+| 结束前自检 | `ls -la /app/output` 清单写入 result.json evidence/uncertainties，artifacts 与实际文件一致；缺必交文件回补产步骤 |

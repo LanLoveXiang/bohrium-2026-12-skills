@@ -24,3 +24,22 @@
 
 ## 证据要求
 每个面板的像素尺寸、来源（元数据文件名/校准记录）、裁剪缩放历史定位到输入字段；result.json 的 evidence 覆盖逐面板换算式（目标长度、像素长、取整误差），使任何人可复算。
+
+## 交付完整性异常处置表（平台测试）
+
+评分只看 /app/output 实际落盘文件；下表任一情形都必须当场处置并继续产出，禁止只汇报失败就结束。强制顺序（定位输入→result.json 骨架→运行脚本→逐项验证→补产→补全 result.json→ls 自检）见 SKILL.md 文首第一步。题面必交：figure.svg、figure.pdf、figure.png（300 dpi）、figure_info.json、result.json。
+
+| 异常 | 处置 |
+|---|---|
+| 不知道输入目录在哪 | `ls -R /input` + 读 `/input/case.json`，找同时含 figure.json 与 TIFF 的目录记为 `<INDIR>`；脚本在该目录内找 figure.json、TIFF 与同名元数据 JSON，不假设目录名，不要想当然传 /input |
+| 脚本路径找不到 | 脚本确切路径 `/skills/weekly-skill/scripts/make_figure.py`；先 `ls /skills/weekly-skill/scripts/` 核对实际文件名，禁止凭相对路径 `scripts/...` 猜当前目录 |
+| 脚本报路径类错误 | 重新定位 `<INDIR>`（确认 figure.json 与 TIFF 就在该目录内），修正参数后重试一次完整命令：`python3 /skills/weekly-skill/scripts/make_figure.py "<INDIR>" /app/output` |
+| 脚本重试仍失败/解析报错 | 手工降级：读 figure.json 与元数据 JSON，逐面板核对样品/通道/像素尺寸/位深/显示范围，真实生成 figure.svg（布局+可编辑标签+按像素尺寸换算的比例尺，不伪造显微图）与 figure_info.json，再导出 figure.png/figure.pdf、写 result.json；失败与降级如实记入 log/uncertainties |
+| 依赖缺失（Pillow 不可用）/ TIFF 不可读 | 脚本降级只出布局 SVG、figure_info.json、result.json；须补齐 figure.png/figure.pdf 的真实布局导出（Pillow 重绘、rsvg-convert、cairosvg 依次尝试），并声明显微图未渲染、status=partial。禁止造空/假图片，禁止拿旧图冒充 |
+| figure.svg 缺失/为空 | 按 figure.json 与元数据手工生成布局 SVG：面板框、样品/通道可编辑文本、比例尺按目标长度/pixel_size_um 换算；读不到的图只画声明过的占位框。不得只写说明不产文件 |
+| figure_info.json 缺失/为空 | 手工写逐面板记录（sample/channel/file/page/image_size_px/pixel_size_um/bit_depth/display_range/scale_bar_um/scale_bar_display_px）+ columns + display_ranges_by_channel，与图面一致，读不到的填 null 并说明 |
+| figure.png / figure.pdf 缺失 | 依次试 Pillow 按布局重绘（300 dpi）、rsvg-convert、cairosvg；全失败才允许缺失并记录每次报错、status=partial |
+| 物理像素尺寸缺失 | 该面板省略比例尺并声明，禁止用放大倍数猜；其余面板照常交付，status=partial |
+| result.json 缺失/字段不全/case_id 为 null 但 case.json 有值 | 按 SKILL.md 第 5 步字段手工补全，case_id 以 /input/case.json 为准原样回填，artifacts 与实际文件一致 |
+| figure.json 与 TIFF 都缺失 | 才允许 status=blocked，且 result.json 骨架仍必须落盘到 /app/output 并写明缺什么 |
+| 结束前自检 | `ls -la /app/output` 清单写入 result.json evidence/uncertainties，artifacts 与实际文件一致；缺必交文件回补产步骤 |

@@ -27,3 +27,23 @@
 
 ## 证据要求
 每项检查给出实测值与门槛（如 200 dpi < 600 dpi），定位到输入字段或 SVG 解析结果；所用规范是期刊原文还是通用默认值必须声明，默认值结论不得表述为「符合某刊要求」。
+
+## 交付完整性异常处置表（平台测试）
+
+评分只看 /app/output 实际落盘文件；下表任一情形都必须当场处置并继续产出，禁止只汇报失败就结束，禁止只写说明不产文件。强制顺序（定位输入并读 file_name→result.json 骨架→运行脚本→逐项验证→补产→补全 result.json→ls 自检）见 SKILL.md 文首第一步。平台必交：按要求.json 的 file_name 命名的图文件（TIFF/PDF/EPS）、preflight.json、result.json。
+
+| 异常 | 处置 |
+|---|---|
+| 不知道要求.json/作图脚本在哪、叫什么 | `ls -R /input` + 读 `/input/case.json`，按 JSON 键名（含 file_name/格式/尺寸/分辨率等导出要求）找要求.json，按 `grep -l "def make_figure"` 找作图脚本.py；不假设文件名。case.json 是平台案例文件，不等于要求.json；要求内嵌在 case.json 时另存为 JSON 再传脚本并记录 |
+| 不知道必交图文件名 | 读要求.json 全文找 `file_name` 字段（可能嵌套），其值即目标图文件名，验证 `/app/output/<file_name>` 存在且非空；file_name 缺失时脚本默认 `figure.tiff`，按此验证并把缺失记入 uncertainties |
+| 多个 JSON/.py 候选 | 读 case.json 字段与各文件键名/内容判定，判定依据记入 result.json log |
+| 脚本路径找不到 | 脚本确切路径 `/skills/weekly-skill/scripts/export_artwork.py`；先 `ls /skills/weekly-skill/scripts/` 核对实际文件名，禁止凭相对路径 `scripts/...` 猜当前目录 |
+| 脚本报路径/参数错误 | 重新定位要求.json 与作图脚本路径、核对参数顺序 `<要求.json> <作图脚本.py> /app/output`，修正后重试一次完整命令 |
+| 作图脚本报错（无 make_figure/导入失败/绘图异常） | 先确认作图脚本选对；脚本自身问题做最小修复（补导入/改路径，不改科学内容与数据）后重试并记录；仍失败手工降级：导入 make_figure() 后按要求 file_name/格式/尺寸/dpi/透明度/压缩 `fig.savefig("/app/output/<file_name>", ...)` 真实导出，再实测写 preflight.json + result.json |
+| 依赖缺失（matplotlib/PIL 不可用） | 确认 `python3 -c "import matplotlib"`、`python3 -c "import PIL"` 报错；能在现有库下导出的格式照常导出；确实无法生成图文件时 preflight.json 与 result.json 仍必须落盘（逐项 measured/pass 为 null、写明 export_error，status=blocked）；禁止伪造图文件、旧图改名冒充、空文件占位 |
+| 图文件缺失/为空/文件名与 file_name 不一致 | 核对输入选对与否、参数顺序、file_name 读对与否，修正后重试一次；仍缺失按手工降级真实导出；改名只允许在内容确为按要求导出的真实图且仅文件名偏差时进行并记录 |
+| preflight.json 缺失/字段不全 | 对真实生成文件实测后手工写：逐项 required/measured/pass，all_pass 汇总；无法实测项 measured/pass 填 null 并说明，禁止谎报通过或编造实测值 |
+| preflight 有 pass=false | 按要求调整导出参数重跑修复并重新实测；修不了如实保留 false 并在 uncertainties 说明，禁止改报告数值冒充通过 |
+| result.json 缺失/字段不全/case_id 为 null 但 case.json 有值 | 按 SKILL.md 第 5 步字段手工补全，case_id 以 /input/case.json 为准原样回填 |
+| 要求.json 或作图脚本缺失/不可解析 | status=blocked/partial 并写明缺什么、已完成什么；能产出的部分照常产出，preflight.json 与 result.json 仍必须落盘；禁止假文件/空文件占位 |
+| 结束前自检 | `ls -la /app/output` 清单写入 result.json evidence/uncertainties，artifacts 与实际文件一致；缺必交文件（file_name 图文件、preflight.json、result.json）回补产步骤 |

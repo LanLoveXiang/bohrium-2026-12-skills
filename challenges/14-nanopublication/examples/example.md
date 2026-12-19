@@ -18,3 +18,7 @@ python3 scripts/nanopub_build.py examples/input.json -o nanopub.trig --report va
 - nanopub 本地标识由断言内容 SHA-256 哈希派生，重复运行不变；报告注明未经注册不是持久标识。
 - validation.json 中 errors 为空、publishable 为 true，但 warnings 提示 example.org 命名空间与模板 URI 发布前须替换/映射。
 - 若删去 evidence_quote 或 license 重跑，脚本报证据链断裂/pubinfo 缺件且退出码为 1，不宣称可发布。
+
+## 批量模式（正式任务）
+
+正式任务材料含多条关键结论时，把每条断言按相同结构组装为 `{"items":[断言1, 断言2, ...]}`（含 assertion_id、assertion_text、confidence、source_metadata），同一命令运行：脚本拼接全部四图 TriG，报告含 assertion_table、重复断言检测与汇总计数。断言表行数须与 TriG 中 nanopublication 数一致。

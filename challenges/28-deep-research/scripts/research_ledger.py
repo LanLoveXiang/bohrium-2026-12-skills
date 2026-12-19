@@ -7,13 +7,18 @@ Input: {"main_question","subquestions":[{"id","question","depends_on":[]}],
  "sources":[{"id","title","type","date","origin","locator","tier"?}],
  "claims":[{"id","text","subquestion_id","evidence_source_ids":[],
              "stance":"support|refute|qualify","certainty":"high|medium|low",
-             "synthesis_note"?}]}
+             "synthesis_note"?, "claim_type"?: fact|inference|unknown,
+             "excerpt"?/"locator"? (fact 必填), "inference_basis"? (inference 必填)}],
+ "screening"?: [{"record_id","decision": include|exclude|uncertain,"reason","source_id"?}],
+ "gaps"?: [{"id","gap_type","searched_scope"}],
+ "proposals"?: [{"id","text","constraints":[],"evidence_source_ids":[]}],
+ "search_protocol"?: {"stop_rule", ...}}
 """
 import argparse, json, sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-RULE_VERSION = "deep-research-ledger-v1"
+RULE_VERSION = "deep-research-ledger-v2"
 TIER_BY_TYPE = {
     "official_statistics": "A", "primary_data": "A", "regulation": "A",
     "financial_report": "A", "peer_reviewed": "B", "institutional_report": "B",
@@ -94,12 +99,52 @@ def check(data):
             warnings.append(f"source_missing_locator:{sid}")
         if not sources[sid].get("date"):
             warnings.append(f"source_missing_date:{sid}")
+
+    # --- v2: screening / claim typing / exact-source / gaps / constraints ---
+    screening = data.get("screening", [])
+    scr_counts = Counter()
+    for rec in screening:
+        dec = rec.get("decision")
+        scr_counts[dec or "missing"] += 1
+        if dec not in ("include", "exclude", "uncertain"):
+            errors.append(f"screening_bad_decision:{rec.get('record_id')}:{dec}")
+        if not rec.get("reason"):
+            errors.append(f"screening_missing_reason:{rec.get('record_id')}")
+        if dec == "include" and not rec.get("source_id"):
+            warnings.append(f"screening_include_without_source:{rec.get('record_id')}")
+    for c in claims:
+        ct = c.get("claim_type")
+        if ct is not None and ct not in ("fact", "inference", "unknown"):
+            errors.append(f"claim_bad_type:{c['id']}:{ct}")
+        if ct == "fact" and not (c.get("excerpt") or c.get("locator")):
+            errors.append(f"fact_claim_without_exact_locator:{c['id']}")
+        if ct == "inference" and not c.get("inference_basis"):
+            errors.append(f"inference_without_basis:{c['id']}")
+        if ct == "unknown" and c.get("certainty") == "high":
+            errors.append(f"unknown_claim_high_certainty:{c['id']}")
+    gaps = data.get("gaps", [])
+    for g in gaps:
+        if g.get("gap_type") not in ("no_evidence", "conflicting", "outdated",
+                                     "inaccessible", "out_of_scope", None):
+            warnings.append(f"gap_bad_type:{g.get('id')}:{g.get('gap_type')}")
+        if not g.get("searched_scope"):
+            warnings.append(f"gap_without_searched_scope:{g.get('id')}")
+    for pr in data.get("proposals", []):
+        if not pr.get("constraints"):
+            errors.append(f"proposal_without_constraints:{pr.get('id')}")
+        if not pr.get("evidence_source_ids"):
+            warnings.append(f"proposal_without_evidence:{pr.get('id')}")
+    if data.get("search_protocol") and not data["search_protocol"].get("stop_rule"):
+        warnings.append("search_protocol_missing_stop_rule")
     origins = {s.get("origin") or s["id"] for s in sources.values()}
     summary = {"subquestions": len(subs), "sources": len(sources),
                "independent_origins": len(origins),
                "tier_counts": dict(Counter(tier_of(s) for s in sources.values())),
                "claims": len(claims),
-               "covered_subquestions": sum(1 for q in subs if claims_by_sub.get(q))}
+               "covered_subquestions": sum(1 for q in subs if claims_by_sub.get(q)),
+               "screening_counts": dict(scr_counts),
+               "claim_types": dict(Counter(c.get("claim_type") or "untyped" for c in claims)),
+               "gaps": len(gaps), "proposals": len(data.get("proposals", []))}
     return {"rule_version": RULE_VERSION, "summary": summary,
             "errors": errors, "warnings": warnings,
             "status": "pass" if not errors else "blocked"}
@@ -114,10 +159,16 @@ def to_markdown(data, res):
     for s in data.get("sources", []):
         lines.append(f"| {s['id']} | {s.get('title','')} | {tier_of(s)} | "
                      f"{s.get('date','')} | {s.get('locator','')} |")
-    lines += ["", "## 结论-证据映射", "", "| id | 子问题 | 结论 | 证据 | 确定性 |",
-              "|---|---|---|---|---|"]
+    if data.get("screening"):
+        lines += ["", "## 筛选记录", "", "| record | 决定 | 理由 | source |",
+                  "|---|---|---|---|"]
+        for rec in data["screening"]:
+            lines.append(f"| {rec.get('record_id','')} | {rec.get('decision','')} | "
+                         f"{rec.get('reason','')} | {rec.get('source_id','')} |")
+    lines += ["", "## 结论-证据映射", "", "| id | 子问题 | 类型 | 结论 | 证据 | 确定性 |",
+              "|---|---|---|---|---|---|"]
     for c in data.get("claims", []):
-        lines.append(f"| {c['id']} | {c.get('subquestion_id')} | {c.get('text','')} | "
+        lines.append(f"| {c['id']} | {c.get('subquestion_id')} | {c.get('claim_type','')} | {c.get('text','')} | "
                      f"{','.join(c.get('evidence_source_ids') or []) or '无'} | {c.get('certainty')} |")
     if res["errors"] or res["warnings"]:
         lines += ["", "## 检查问题"] + [f"- ERROR {e}" for e in res["errors"]] \
@@ -144,6 +195,19 @@ def self_test():
     clean["claims"] = [clean["claims"][0],
                        dict(clean["claims"][1], evidence_source_ids=["S2"], certainty="medium")]
     assert check(clean)["status"] == "pass", check(clean)
+    # v2 checks: screening reason, fact locator, inference basis, proposal constraints
+    v2 = json.loads(json.dumps(clean))
+    v2["screening"] = [{"record_id": "R1", "decision": "include", "source_id": "S1"},
+                       {"record_id": "R2", "decision": "exclude", "reason": "超出时间范围"}]
+    v2["claims"][0]["claim_type"] = "fact"  # no excerpt/locator -> error
+    v2["claims"][1].update(claim_type="inference")  # no basis -> error
+    v2["proposals"] = [{"id": "P1", "text": "方案", "evidence_source_ids": ["S1"]}]
+    res2 = check(v2)
+    assert any(e.startswith("screening_missing_reason:R1") for e in res2["errors"]), res2
+    assert any(e.startswith("fact_claim_without_exact_locator") for e in res2["errors"])
+    assert any(e.startswith("inference_without_basis") for e in res2["errors"])
+    assert any(e.startswith("proposal_without_constraints") for e in res2["errors"])
+    assert res2["summary"]["screening_counts"] == {"include": 1, "exclude": 1}
     print("OK research_ledger self-test")
 
 

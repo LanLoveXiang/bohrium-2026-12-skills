@@ -1,4 +1,4 @@
-# 14 规则：Nanopublication 结构与证据链细则（rules-v1）
+# 14 规则：Nanopublication 结构与证据链细则（rules-v2）
 
 ## 一、四图结构与职责
 
@@ -19,3 +19,82 @@
 ## 五、校验清单与分级
 
 error（不修复不可发布）：缺任一命名图、图间引用不闭合、三元组缺主谓宾、谓语非 URI、URI 含空格或非法字符、证据三件套缺件、creator/license 缺失、created 非 ISO 8601。warning（可发布但须声明）：实体/谓语为模板 URI 待映射、命名空间为示例域名、置信度未登记、标题缺失。校验报告逐条给定位（图名+三元组序号），修复后重跑脚本确认 error 清零；语义忠实（方向、极性、限定）脚本查不了，人工对照摘录逐词核对并在 notes 中签字式记录核对结论。
+
+## 六、覆盖与断言粒度判据（拆得细）
+先逐段扫描再拆：摘要、结果、讨论、图表注逐段登记覆盖清单，每段要么产出断言 id、要么写明无关键结论（如纯方法描述、过渡句）。只拆一条、跳过整段，都是完整性失败；案例指定范围/条数时从其要求并在覆盖清单声明范围外段落。
+
+粒度判据——一条断言须同时满足：一个主体、一个关系、一个宾语/数值、一个极性、限定条件齐全，能被单独判断真假。
+| 情形 | 处置 |
+|---|---|
+| 并列复合（A 抑制 B 且激活 C） | 拆两条，各自绑定证据（可共用同一摘录） |
+| 因果链（A 导致 B，B 导致 C） | 拆两条，provenance 互引；不得压成 A 导致 C（原文未直接断言） |
+| 数值结果（效应量/IC50/p 值） | 数值、单位、统计口径、比较基准随断言；裸数值无单位不合格 |
+| 条件结论（仅在 X 剂量/物种/亚组下成立） | 条件进 qualifiers 并写进 assertion_text，丢条件=改断言 |
+| 阴性结果 | 「发现无关联」polarity=negative；「未发现/未报告」polarity=no_evidence，两者不得混同 |
+| 背景常识/引言转述 | 非本文结论的标 background，不与本文结果断言混排；案例要求时才拆并注明来源是被引文献 |
+| 过碎拆分（把一个数值结果拆成主体/数值/单位三条） | 合并回一条；凑数量的碎片与整段塞一条同为粒度失败 |
+
+脚本启发式报警：assertion_text 含 ≥2 个并列连接或长度 >280 字符疑似过宽，须人工复核拆分。
+
+## 七、证据最小充分性分级（对得上）
+| 等级 | 定义 | 处置 |
+|---|---|---|
+| direct | 摘录原文直接陈述该断言（含数值与限定） | 正常入表，置信度可 high/medium |
+| indirect | 需由原文多处或一步推论得出 | 写明推论步与所用片段，置信度至多 medium |
+| missing | 找不到支撑片段 | status=evidence_missing，置信度 low，进异常表；不得编造摘录凑证据 |
+
+最小充分：摘录取能支撑断言的最短完整片段（通常一句或表内一行），不整段复制；定位精确到页码+段落/表号/图号。证据强度与断言强度匹配：单篇小样本/体外结果不得形式化为普适结论，限定里保留样本与场景。跨图表证据双定位（图表号+正文引用段落），图表数值读不准标 approximate。
+
+## 八、关系受控词表映射
+谓语优先映射到受控词表（slug），映射保留原词对照；映射不了标 unmapped 并保留原文谓语，不硬套近义关系（associated-with ≠ causes，correlated-with ≠ predicts）。
+| 受控词 | 适用 | 易混边界 |
+|---|---|---|
+| associated-with | 统计关联、共现 | 不蕴含因果 |
+| causes / inhibits / activates | 干预或机制证据支持的方向性作用 | 仅相关性数据不得用 causes |
+| increases / decreases | 量值升降（带数值与基准） | 与 activates/inhibits 区分：前者是量，后者是功能 |
+| binds-to / interacts-with | 分子结合/相互作用 | binds-to 需结合证据 |
+| treats / prevents / diagnoses / predicts | 临床或预测用途断言 | 预测性能须带指标与人群限定 |
+| correlated-with | 相关系数类结果 | 带 r 值与样本 |
+| part-of / located-in / expressed-in | 组成/定位/表达 | 组织与条件限定随行 |
+| measured-value / effect-size | 数值型宾语的量纲谓语 | 必须带单位/数据类型 |
+| no-association-found | 阴性结果 | 与「未报告」区分 |
+| supports / contradicts | 断言间或与既有结论的关系 | 用于争议登记，不替代原断言 |
+
+已有本体 URI（RO、OBO 等）时用本体 URI 并在断言表登记映射；无现成 URI 用模板 URI `<base>rel/<slug>` 并列待映射清单。
+
+## 九、置信度分级与依据
+| 等级 | 判据 |
+|---|---|
+| high | direct 证据、限定完整、数值与口径齐全、来源元数据完整 |
+| medium | direct 但限定/样本信息部分缺失，或 indirect 推论一步且片段齐全 |
+| low | evidence_missing、证据冲突、图表读数 approximate、来源元数据多项缺失 |
+
+confidence_basis 必填一句话依据（证据类型+样本/限定+缺口），禁止无依据数值置信度（如随手写 0.9）；原文报告置信区间/显著性时原样登记进 qualifiers，不换算成自创分数。
+
+## 十、字段字典（断言表与脚本输入）
+脚本批量输入 `{"items":[...]}`，每条字段：`assertion_id`（A1、A2…）、`assertion_text`（单一可验证陈述）、`assertion[]`（subject/predicate/object/object_type/datatype）、`provenance{derived_from, evidence_quote, evidence_type, source_locator, method}`、`pubinfo{creator, created, license, title}`、`confidence{level, basis}`、`source_metadata{title, authors[], year, version, doi_or_id}`、`base_uri`。断言表（表 B）字段与之一一对应并加 subject/predicate 受控词/object_or_value/unit/qualifiers/polarity/nanopub_id/status；下游按表 B 即可解析，不需清洗 TriG。来源元数据五字段（题名/作者/年份/版本/标识符）缺一在表 A missing_fields 与脚本 warning 中双登记。
+
+## 十一、去重、合并与冲突
+同主体-关系-宾语-限定-极性的断言为重复：合并为一条，证据取最完整者，其余证据登记在表 E；脚本以内容哈希检出完全重复。限定不同（如不同剂量/物种）不是重复，各自保留。结论冲突（同关系相反极性或数值矛盾）：各自形式化、互引、status=conflict，不合并、不裁决，provenance 登记冲突来源。同一断言在摘要与正文重复出现时只建一条，定位登记正文处并注摘要亦述。
+
+## 十二、质量检查表（交付前逐项，记入表 D）
+| 检查 | 失败处置 |
+|---|---|
+| granularity：无整段断言、无过碎碎片 | 拆分/合并后重跑脚本 |
+| evidence_sufficiency：每条 direct/indirect/missing 已标，摘录逐字可定位 | 补摘录或降级 evidence_missing |
+| relation_direction：主客体方向、关系词与原文一致 | 按原文修正，留痕 |
+| subject_confusion：主体不是宾语/方法/期刊名误填 | 对照摘录逐词复核 |
+| qualifier_retention：物种/剂量/样本/条件/否定未丢 | 补回 qualifiers 与 assertion_text |
+| source_completeness：来源五字段齐全或缺口声明 | 补登记或标 missing |
+| export_parseable：TriG 四图闭合、断言表行数=nanopub 数、JSON 可解析 | 修 error 重跑，不宣称可发布 |
+
+## 十三、异常处置表
+| 异常 | 处置 |
+|---|---|
+| 扫描版无文本层 | 实际解析/OCR 并声明质量；识别不了的页标 unreadable，该页断言不猜 |
+| 原文无法访问/只有摘要 | 证据范围声明为摘要级，断言只拆摘要可支撑者，其余标 missing |
+| 证据跨图表 | 图表+正文双定位；读数不准 approximate 并降置信度 |
+| 断言无支撑片段 | evidence_missing + low，进异常表，不编造 |
+| 断言与证据冲突 | 双报原文，status=conflict，不改断言迁就证据 |
+| 字段缺失（作者/年份/许可） | 标 missing，不默认套用；license 缺失时 publishable 降级声明 |
+| 材料冲突（多版本不一致） | 以案例指定版本为准并登记版本，另一版本差异进 uncertainties |

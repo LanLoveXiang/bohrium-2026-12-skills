@@ -8,3 +8,5 @@
 
 ## 好效果
 读者能从图上同时看到均值、变异与真实分布，审稿人可由 stats.json 原始值复算每个数。SEM 冒充 SD、n=15 伪重复、截断纵轴这三类最常见误报在流程里被直接拦截。
+
+本轮迭代记录（交付完整性）：首交终分 0，平台 Agent 未产出完整交付物。复盘根因：官方运行时脚本 make_plot.py 在 SKILL.md 中只以相对路径一笔带过，输出契约写的是本地模式的 counts.svg/stats.json，与题面必交文件（figure.svg、figure.png、caption.txt、result.json）不一致，Agent 无从知道确切脚本路径、输入定位与必交清单。本轮未改脚本逻辑与统计口径，只把交付流程写死在 SKILL.md 正文第一步：先 `ls -R /input` 并读 `/input/case.json` 按表头/键名定位 raw.csv 与 design.json 的实际路径（不假设文件名，并区分 case.json 与 design.json）、先落盘 result.json 骨架到 /app/output、确切命令 `python3 /skills/weekly-skill/scripts/make_plot.py "<RAW>" "<DESIGN>" /app/output`（参数顺序写死）、逐项验证四个必交文件存在且非空、缺失当场补产（含 matplotlib 缺失时 figure.png 的多路真实导出与手工重算降级，禁止只写说明不产文件、禁止假文件/旧图冒充）、补全 result.json 全部字段并核对图/caption.txt/result.json 三处 n 与口径一致、结束前 `ls -la /app/output` 自检；输出契约与题面必交文件逐一对齐，references/rules.md 新增交付完整性异常处置表。此为流程修复说明，不声称任何新分数，实际效果待平台复测。
