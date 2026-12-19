@@ -13,7 +13,13 @@
         "doi": "10.1/b",
         "title": "Beta study",
         "indexed_in_searched_sources": false,
-        "evidence": "核对所检数据库收录范围"
+        "evidence": "核对所检数据库收录范围",
+        "evidence_anchor": {
+          "file": "examples/input.json",
+          "field": "reference_set.records[1].indexed_in_searched_sources",
+          "record_id": "G2",
+          "value": false
+        }
       },
       {
         "id": "G3",
@@ -21,9 +27,16 @@
         "title": "Gamma study",
         "query_terms_present": false,
         "synonym_present": true,
-        "evidence": "摘要使用旧称"
+        "evidence": "摘要使用旧称",
+        "evidence_anchor": {
+          "file": "examples/input.json",
+          "field": "reference_set.records[2].synonym_present",
+          "record_id": "G3",
+          "value": true
+        }
       }
-    ]
+    ],
+    "version": "demo-v1-frozen"
   },
   "retrieved": [
     {

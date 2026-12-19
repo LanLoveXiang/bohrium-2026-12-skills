@@ -16,7 +16,7 @@ SVG 为文本可编辑: 坐标轴/刻度/误差线/数值标签齐全;柱状图�
 import argparse, json, math, sys
 from xml.sax.saxutils import escape
 
-RULES_VERSION = "viz-rules-2.0"
+RULES_VERSION = "viz-rules-2.1"
 COLORS = ["#4C78A8","#F58518","#54A24B","#E45756","#72B7B2","#B279A2","#EECA3B","#9D755D"]
 W,H,ML,MR,MT,MB = 720,460,80,30,50,70
 
@@ -198,7 +198,7 @@ def box_svg(spec):
         q1, med, q3 = _quantile(vs,.25), _quantile(vs,.5), _quantile(vs,.75)
         iqr = q3-q1
         inside = [v for v in vs if q1-1.5*iqr <= v <= q3+1.5*iqr]
-        out = [v for v in vs if v not in inside]
+        out = [v for v in vs if not (q1-1.5*iqr <= v <= q3+1.5*iqr)]
         stats.append((g.get("label",""), len(vs), q1, med, q3, min(inside), max(inside), out))
     lo,hi,ticks = _scale(min(allv), max(allv))
     parts = _frame(spec.get("title",""), spec.get("x_label",""), spec.get("y_label",""))
@@ -262,19 +262,147 @@ def heatmap_svg(spec):
     parts.append("</svg>"); return "\n".join(parts)
 
 
+# ---- 输入校验(viz-rules-2.1):明确报错/警告,绝不静默截断或丢点 ----
+def _nums(vals, name):
+    if not isinstance(vals, (list, tuple)) or len(vals) == 0:
+        raise ValueError(f"{name} 为空或非数组:无数据不出图,先查源数据/筛选条件")
+    out = []
+    for i, v in enumerate(vals):
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            raise ValueError(f"{name}[{i}] 非数值: {v!r}(类型混杂须在清洗阶段解析并计数,不得静默丢弃)")
+        if math.isnan(v) or math.isinf(v):
+            raise ValueError(f"{name}[{i}] 为 NaN/Inf:须按缺失口径处置并报剔除数,不得直接绘图")
+        out.append(float(v))
+    return out
+
+def _check_errs(errs, n, name):
+    if errs is None: return
+    e = _nums(errs, name)
+    if len(e) != n:
+        raise ValueError(f"{name} 长度 {len(e)} 与数据长度 {n} 不一致:禁止截断/补零对齐")
+    if any(v < 0 for v in e):
+        raise ValueError(f"{name} 含负误差:误差量(SD/SE/CI 半宽)不得为负")
+
+def validate_spec(spec):
+    """返回 warnings 列表;硬错误 raise ValueError。"""
+    kind = spec.get("type", "bar"); warns = []
+    if not str(spec.get("title") or "").strip(): warns.append("缺标题:表E标题项不合格")
+    for k in ("x_label", "y_label"):
+        if kind != "heatmap" and not str(spec.get(k) or "").strip():
+            warns.append(f"缺 {k}:轴标目与单位不合格")
+    log = str(spec.get("scale") or spec.get("y_scale") or "").lower() == "log"
+    def log_check(vals, name):
+        if log and any(v <= 0 for v in vals):
+            raise ValueError(f"对数轴但 {name} 含非正值:禁止丢点取对数,改线性轴或声明平移常数")
+    if kind == "bar":
+        cats, vals = spec.get("categories"), _nums(spec.get("values"), "values")
+        if not cats or len(cats) != len(vals):
+            raise ValueError(f"categories 长度 {len(cats or [])} 与 values 长度 {len(vals)} 不一致:禁止截断对齐")
+        _check_errs(spec.get("errors"), len(vals), "errors"); log_check(vals, "values")
+        if len(set(map(str, cats))) != len(cats): warns.append("类别标签重复:核对是否为重复列/重复类别,勿静默合并")
+        if len(vals) == 1: warns.append("单类别:只报该组分布与 n,不做组间比较表述")
+        if all(v == vals[0] for v in vals): warns.append("零方差/常量:误差与轴范围须声明,相关无定义")
+        if any(v < 0 for v in vals): warns.append("负值柱图:纵轴须含负区、0 线可见、图注说明负值含义")
+    elif kind == "histogram":
+        vals = _nums(spec.get("values"), "values"); log_check(vals, "values")
+        if len(set(vals)) == 1: warns.append("零方差:直方图退化为单箱,改报常量值与 n")
+        if len(vals) > 10000: warns.append(f"超大样本 n={len(vals)}:声明分箱口径,聚合报全量 n")
+    elif kind == "box":
+        groups = spec.get("groups")
+        if not groups: raise ValueError("groups 为空:无分组不出箱线图")
+        for g in groups:
+            vs = _nums(g.get("values"), f"groups[{g.get('label','?')}].values")
+            if len(vs) < 3: warns.append(f"组 {g.get('label','?')} n={len(vs)}<3:只呈现原始点,不画误差/不做检验")
+            if len(set(vs)) == 1: warns.append(f"组 {g.get('label','?')} 零方差:箱体退化,须声明")
+        labs = [str(g.get("label", "")) for g in groups]
+        if len(set(labs)) != len(labs): warns.append("分组标签重复:核对重复列/类别映射")
+    elif kind == "heatmap":
+        m = spec.get("matrix")
+        if not m or not all(isinstance(r, (list, tuple)) and r for r in m):
+            raise ValueError("matrix 为空或含空行:无数据不出热图")
+        widths = {len(r) for r in m}
+        if len(widths) != 1:
+            raise ValueError(f"热图矩阵不齐:各行长度 {sorted(widths)},禁止补齐/截断")
+        for i, r in enumerate(m): _nums(r, f"matrix[{i}]")
+        for key, n in (("row_labels", len(m)), ("col_labels", len(m[0]))):
+            if spec.get(key) is not None and len(spec[key]) != n:
+                raise ValueError(f"{key} 长度 {len(spec[key])} 与矩阵维度 {n} 不一致")
+        flat = [float(v) for r in m for v in r]
+        vmin, vmax = spec.get("vmin"), spec.get("vmax")
+        if vmin is not None and vmax is not None and vmin >= vmax:
+            raise ValueError(f"色标范围无效 vmin={vmin} >= vmax={vmax}")
+        if (vmin is not None and min(flat) < vmin) or (vmax is not None and max(flat) > vmax):
+            warns.append("数据超出色标范围将被裁色:声明裁色格数或扩色标(相关矩阵固定 -1..1 除外须注明)")
+    elif "series" in spec:
+        if not spec["series"]: raise ValueError("series 为空:无系列不出图")
+        total = 0
+        for sr in spec["series"]:
+            xs, ys = _nums(sr.get("x"), "series.x"), _nums(sr.get("y"), "series.y")
+            if len(xs) != len(ys):
+                raise ValueError(f"系列 {sr.get('label','?')} x/y 长度不一致 {len(xs)}!={len(ys)}:禁止截断对齐")
+            log_check(ys, "series.y"); total += len(xs)
+        if total > 10000: warns.append(f"超大样本点数 {total}:用透明度/小点/密度或抽样并声明种子与抽样率")
+    else:
+        xs, ys = _nums(spec.get("x"), "x"), _nums(spec.get("y"), "y")
+        if len(xs) != len(ys):
+            raise ValueError(f"x/y 长度不一致 {len(xs)}!={len(ys)}:禁止截断对齐")
+        _check_errs(spec.get("y_err"), len(ys), "y_err"); log_check(ys, "y")
+        if len(xs) > 10000: warns.append(f"超大样本点数 {len(xs)}:用透明度/小点/密度或抽样并声明")
+    # 轴范围裁点检查(显式 xlim/ylim 时)
+    for lim_key, vals_key in (("xlim", "x"), ("ylim", "y")):
+        lim = spec.get(lim_key)
+        if lim and isinstance(spec.get(vals_key), list):
+            lo, hi = lim; out = [v for v in spec[vals_key]
+                                  if isinstance(v, (int, float)) and not (lo <= v <= hi)]
+            if out: warns.append(f"{lim_key}={lim} 裁掉 {len(out)} 个点:须图内标注裁点数与范围,表D登记")
+    return warns
+
+def _evidence(spec, kind, warns):
+    ev = {"chart_type": kind, "title": spec.get("title"),
+          "x_label": spec.get("x_label"), "y_label": spec.get("y_label"),
+          "warnings": warns}
+    if kind == "bar":
+        ev.update(n_categories=len(spec["values"]), labels=[str(c) for c in spec["categories"]],
+                  value_range=[min(spec["values"]), max(spec["values"])],
+                  has_errors=bool(spec.get("errors")))
+    elif kind == "histogram":
+        v = spec["values"]; ev.update(n_points=len(v), value_range=[min(v), max(v)],
+                                       bins=spec.get("bins"))
+    elif kind == "box":
+        ev.update(groups=[{"label": g.get("label"), "n": len(g["values"]),
+                           "range": [min(g["values"]), max(g["values"])]} for g in spec["groups"]])
+    elif kind == "heatmap":
+        flat = [float(v) for r in spec["matrix"] for v in r]
+        ev.update(shape=[len(spec["matrix"]), len(spec["matrix"][0])],
+                  row_labels=spec.get("row_labels"), col_labels=spec.get("col_labels"),
+                  data_range=[min(flat), max(flat)],
+                  color_scale=[spec.get("vmin", min(flat)), spec.get("vmax", max(flat))])
+    elif "series" in spec:
+        xs = [v for sr in spec["series"] for v in sr["x"]]
+        ys = [v for sr in spec["series"] for v in sr["y"]]
+        ev.update(n_points=len(xs), series_labels=[sr.get("label") for sr in spec["series"]],
+                  x_range=[min(xs), max(xs)], y_range=[min(ys), max(ys)])
+    else:
+        ev.update(n_points=len(spec["x"]), x_range=[min(spec["x"]), max(spec["x"])],
+                  y_range=[min(spec["y"]), max(spec["y"])],
+                  has_errors=bool(spec.get("y_err")))
+    return ev
+
+
 def run(data):
     out={"rules_version":RULES_VERSION}
     if "question" in data: out["selection"]=choose_chart(data["question"])
     svg=None
     if "chart" in data:
         spec=data["chart"]; kind=spec.get("type","bar")
+        warns=validate_spec(spec)
         if kind=="bar": svg=bar_svg(spec)
         elif kind=="histogram": svg=histogram_svg(spec)
         elif kind=="box": svg=box_svg(spec)
         elif kind=="heatmap": svg=heatmap_svg(spec)
         elif "series" in spec: svg=series_xy_svg(spec,kind)
         else: svg=xy_svg(spec,kind)
-        out["chart_type"]=kind; out["svg_chars"]=len(svg)
+        out["chart_type"]=kind; out["svg_chars"]=len(svg); out["evidence"]=_evidence(spec,kind,warns); out["warnings"]=warns
     return out,svg
 
 def self_test():
@@ -298,6 +426,28 @@ def self_test():
     svg7=heatmap_svg({"title":"M","matrix":[[1,0.5],[0.5,1]],
                       "row_labels":["a","b"],"col_labels":["a","b"],"vmin":-1,"vmax":1})
     assert ">1.00<" in svg7 and "heatmap range -1..1" in svg7
+    # viz-rules-2.1 校验:硬错误必须报错而非静默截断
+    for bad in ({"type":"bar","categories":["A"],"values":[]},
+                {"type":"bar","categories":["A","B"],"values":[1.0]},
+                {"type":"bar","categories":["A"],"values":[float("nan")]},
+                {"type":"bar","categories":["A"],"values":[float("inf")]},
+                {"type":"bar","categories":["A"],"values":["x"]},
+                {"type":"bar","categories":["A","B"],"values":[1,2],"errors":[0.1]},
+                {"type":"scatter","x":[1,2],"y":[1]},
+                {"type":"heatmap","matrix":[[1,2],[3]]},
+                {"type":"box","groups":[{"label":"A","values":[]}]},
+                {"type":"bar","categories":["A"],"values":[-1],"scale":"log"}):
+        try:
+            validate_spec(bad); raise AssertionError(f"应报错未报错: {bad}")
+        except ValueError:
+            pass
+    w=validate_spec({"type":"bar","title":"t","x_label":"x","y_label":"y",
+                     "categories":["A"],"values":[-2.0]})
+    assert any("单类别" in x for x in w) and any("负值" in x for x in w), w
+    out,svg8=run({"chart":{"type":"bar","title":"t","x_label":"x (u)","y_label":"y (u)",
+                           "categories":["A","B"],"values":[1.0,2.0],"errors":[0.1,0.2]}})
+    assert out["evidence"]["n_categories"]==2 and out["evidence"]["value_range"]==[1.0,2.0]
+    assert out["evidence"]["labels"]==["A","B"] and out["warnings"]==[]
     print("OK chart_svg self-test passed")
 
 if __name__=="__main__":
@@ -305,7 +455,11 @@ if __name__=="__main__":
     ap.add_argument("--self-test",action="store_true"); a=ap.parse_args()
     if a.self_test: self_test(); sys.exit(0)
     if not a.input: ap.error("--input required (or --self-test)")
-    with open(a.input,encoding="utf-8") as f: result,svg=run(json.load(f))
+    with open(a.input,encoding="utf-8") as f: data=json.load(f)
+    try:
+        result,svg=run(data)
+    except ValueError as e:
+        print(json.dumps({"ok":False,"error":str(e)},ensure_ascii=False),file=sys.stderr); sys.exit(2)
     if svg and a.svg_out:
         with open(a.svg_out,"w",encoding="utf-8") as f: f.write(svg+"\n")
         result["svg_out"]=a.svg_out

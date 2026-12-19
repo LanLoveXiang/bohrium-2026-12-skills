@@ -50,13 +50,30 @@ def build(data):
     if unknown: warnings.append(f"正文引用但图表清单无此编号: {unknown},逐一核对,不得引用不存在的图/表")
     for i,s_ in enumerate(secs,1):
         if len(s_.get("text","") or "")>1200: warnings.append(f"第{i}页来源文本过长,须拆页或把细节移入备注/备份页")
+    fig_inv=[]; num_inv=[]
+    for i,s_ in enumerate(secs,1):
+        for f in (s_.get("figures") or []):
+            fig_inv.append({"figure":str(f),"section":s_.get("heading",""),"page":i})
+        nums=re.findall(r"\d+(?:\.\d+)?\s*(?:%|‰|倍|小时|分钟|天|mg|g|kg|mL|L|mol|K|℃|°C|nm|μm|mm|cm)?",
+                        s_.get("text","") or "")
+        if nums: num_inv.append({"page":i,"section":s_.get("heading",""),"numeric_tokens":nums[:20]})
+        if not (s_.get("text") or "").strip():
+            warnings.append(f"第{i}页来源章节『{s_.get('heading','')}』正文为空,不得据标题编造主张")
+        if "结果" in (s_.get("heading","")) and not nums:
+            warnings.append(f"第{i}页结果章节无数值 token,主张须降强度或回原文补数值/样本量/统计方法")
+    fig_keys=[str(f["figure"]).split()[0] for f in fig_inv]
+    dups=sorted({k for k in fig_keys if fig_keys.count(k)>1})
+    if dups: warnings.append(f"图表清单编号重复: {dups},逐一核对是否同一图被两节引用")
+    for pg,ni in zip(pages,[next((x for x in num_inv if x["page"]==pg["page"]),None) for pg in pages]):
+        pg["numeric_tokens"]=ni["numeric_tokens"] if ni else []
     return {"paper_title":data.get("paper_title",""),"audience":data.get("audience",""),
       "talk_minutes":total,"talk_minutes_assumed":assumed,"allocated_minutes":alloc,
       "deviation_pct":round(abs(alloc-total)/total*100,2) if total else None,
       "pages":pages,"no_figure_result_pages":no_evidence,"warnings":warnings,
       "slide_count":len(pages),"slide_count_target":int(data.get("slide_count_target") or 0) or None,
       "mandatory_parts_present":mandatory,"mandatory_parts_missing":missing,
-      "known_figures":sorted(known_figs),"cited_figures_unknown":unknown,
+      "known_figures":sorted(known_figs),"figure_inventory":fig_inv,
+      "numeric_inventory":num_inv,"cited_figures_unknown":unknown,
       "evidence_coverage":round(sum(1 for pg in pages if pg["evidence"])/len(pages),3) if pages else 0}
 def self_test():
     d={"talk_minutes":12,"sections":[
@@ -68,6 +85,8 @@ def self_test():
     assert r["pages"][1]["evidence"]==["图2"] and r["no_figure_result_pages"]==[]
     r2=build({"sections":[{"heading":"结果","text":"x。","figures":[]}]})
     assert r2["talk_minutes_assumed"] and r2["no_figure_result_pages"]==[1]
+    assert r["figure_inventory"]==[{"figure":"图2","section":"结果","page":2}]
+    assert "41%" in r["numeric_inventory"][0]["numeric_tokens"]
     print("OK outline_builder self-test")
 def main():
     ap=argparse.ArgumentParser(); ap.add_argument("input",nargs="?"); ap.add_argument("-o","--output")

@@ -26,6 +26,15 @@ Miss attribution taxonomy (deterministic priority, evidence required,
 otherwise unknown_insufficient_evidence -- never guessed):
   screening_error > filter_excluded > not_indexed > terminology_mismatch
   > syntax_or_field_error > unknown_insufficient_evidence
+Optional v4 fields: reference records may carry evidence_anchor
+{file,field,record_id,value} (field-level anchor for the attribution) and
+authors/year (title matches are flagged, not rejected, on year/author
+mismatch); reference_set may carry version (frozen-set version, echoed with
+a denominator fingerprint). Output adds hit_matrix (one row per deduped
+reference item), coverage_excluding_fuzzy (conservative coverage),
+identifier_conflicts, per-iteration newly_matched_ids/marginal gain with
+zero-gain (empty supplementary search) flags, and supplementary marginal
+benefit + still-missed attribution + stop assessment.
 Optional v3 fields: reference records may carry usable=false or
 status in {retracted,unavailable,identifier_anomaly,withdrawn} (gross vs
 evaluable denominator, both reported); reference_graph edges
@@ -34,7 +43,7 @@ iterations [{iteration,query,source,retrieved:[records]}] for organizer-local
 incremental import states and cumulative coverage per iteration.
 Usage: coverage_gap.py input.json [output.json] | --self-test
 """
-import json, re, sys, unicodedata
+import hashlib, json, re, sys, unicodedata
 from difflib import SequenceMatcher
 
 def norm_doi(doi):
@@ -59,6 +68,8 @@ def match_ref(ref, retrieved):
             return r, "exact_title"
     best, best_ratio = None, 0.0
     for r in retrieved:
+        if rd and norm_doi(r.get("doi")) and norm_doi(r.get("doi")) != rd:
+            continue  # different DOI on both sides: never fuzzy-match across identifiers
         if rt and norm_title(r.get("title")):
             ratio = SequenceMatcher(None, rt, norm_title(r.get("title"))).ratio()
             if ratio > best_ratio:
@@ -93,6 +104,38 @@ def attribute_miss(ref, query_terms):
     return out("unknown_insufficient_evidence",
                "缺少诊断字段（是否被收录/是否含检索词/是否被限定排除），无法归因，须先补查再下结论")
 
+def match_flags(ref, rec, basis):
+    """Title-based matches are kept but flagged on year/author mismatch
+    (online-vs-print year drift is common; flag for adjudication, do not
+    silently reject or silently accept)."""
+    flags = []
+    if basis != "doi":
+        ry, cy = ref.get("year"), rec.get("year")
+        if ry and cy and str(ry) != str(cy):
+            flags.append(f"year_mismatch ref={ry} retrieved={cy}")
+        ra = {norm_title(a).split()[-1] for a in ref.get("authors") or [] if norm_title(a)}
+        ca = {norm_title(a).split()[-1] for a in rec.get("authors") or [] if norm_title(a)}
+        if ra and ca and not (ra & ca):
+            flags.append("author_surname_no_overlap")
+    return flags
+
+def identifier_conflicts(ref_records, retrieved):
+    """Same normalized title but different DOI on both sides: listed for
+    adjudication (preprint vs published version etc.), never auto-matched."""
+    out = []
+    for ref in ref_records:
+        rd, rt = norm_doi(ref.get("doi")), norm_title(ref.get("title"))
+        if not (rd and rt):
+            continue
+        for rec in retrieved:
+            cd = norm_doi(rec.get("doi"))
+            if cd and cd != rd and norm_title(rec.get("title")) == rt:
+                out.append({"reference_id": ref.get("id"), "reference_doi": rd,
+                            "retrieved_id": rec.get("id"), "retrieved_doi": cd,
+                            "title": ref.get("title"),
+                            "disposition": "同题不同 DOI，不自动匹配，逐条人工裁决（预印本/正式版/勘误）"})
+    return out
+
 def coverage(ref_records, retrieved):
     matched, missed, fuzzy = [], [], []
     for ref in ref_records:
@@ -101,7 +144,8 @@ def coverage(ref_records, retrieved):
             missed.append(ref)
         else:
             entry = {"reference_id": ref.get("id"), "retrieved_id": rec.get("id"),
-                     "source": rec.get("source"), "match_basis": basis}
+                     "source": rec.get("source"), "match_basis": basis,
+                     "match_flags": match_flags(ref, rec, basis)}
             matched.append(entry)
             if basis.startswith("fuzzy"):
                 fuzzy.append(entry)
@@ -132,17 +176,26 @@ def graph_summary(data, deduped_refs):
             "nodes_with_edges":len(degree),
             "isolated_reference_ids":[r.get("id") for r in deduped_refs if degree.get(r.get("id"),0)==0]}
 def iteration_summary(data, deduped_refs):
-    out=[]; cumulative=[]
+    out=[]; cumulative=[]; prev_ids=set(); prev_cov=None
     for it in data.get("iterations") or []:
         recs=it.get("retrieved") or []
         cumulative=cumulative+recs
         c=coverage(deduped_refs,cumulative); c.pop("_missed_records")
         states={}
         for r in recs: states[r.get("import_state","unspecified")]=states.get(r.get("import_state","unspecified"),0)+1
+        cur_ids={m["reference_id"] for m in c["matched_detail"]}
+        newly=sorted(cur_ids-prev_ids)
         out.append({"iteration":it.get("iteration"),"query":it.get("query"),
                     "source":it.get("source"),"imported":len(recs),
                     "import_states":states,"cumulative_matched":c["matched"],
-                    "cumulative_coverage":c["coverage"]})
+                    "cumulative_coverage":c["coverage"],
+                    "newly_matched_ids":newly,"newly_matched_count":len(newly),
+                    "marginal_coverage_gain":(round(c["coverage"]-prev_cov,4)
+                        if c["coverage"] is not None and prev_cov is not None else None),
+                    "zero_gain":len(newly)==0,
+                    "zero_gain_note":("本轮无新增命中：补检空转，不得宣称遗漏下降；"
+                        "按停止规则评估是否终止补检" if not newly else None)})
+        prev_ids, prev_cov = cur_ids, c["coverage"]
     return out
 
 def analyze(data):
@@ -172,7 +225,34 @@ def analyze(data):
     for ref in missed_records:
         a = attribute_miss(ref, query_terms)
         attribution.append({"reference_id": ref.get("id"), "doi": ref.get("doi"),
-                            "title": ref.get("title"), **a})
+                            "title": ref.get("title"),
+                            "evidence_anchor": ref.get("evidence_anchor"),
+                            "evidence_anchor_missing": not bool(ref.get("evidence_anchor")),
+                            **a})
+    # v4 input hygiene: unmatchable refs, retrieved duplicates, missing source
+    unmatchable = [r.get("id") for r in deduped_refs
+                   if not norm_doi(r.get("doi")) and not norm_title(r.get("title"))]
+    if unmatchable:
+        warnings.append(f"参考记录缺 DOI 且缺题名、无法匹配 {unmatchable}：保留在分母并标标识异常，不得删除")
+    if not deduped_refs:
+        warnings.append("参考集为空：覆盖率不可计算（null），不得报告 0 或 100%")
+    if deduped_refs and not retrieved:
+        warnings.append("检出集为空：覆盖率为 0 属实，但须区分『检索无结果』与『来源超时/接口异常未导入』，后者标不可评价")
+    ret_keys, ret_dups = set(), []
+    for r in retrieved:
+        k = norm_doi(r.get("doi")) or norm_title(r.get("title"))
+        if k and k in ret_keys:
+            ret_dups.append(r.get("id"))
+        ret_keys.add(k)
+    if ret_dups:
+        warnings.append(f"检出集内部重复 {ret_dups}：不影响分子（按参考条目计数），但检出总数不得用作覆盖率证据")
+    no_source = [r.get("id") for r in retrieved if not r.get("source")]
+    if no_source:
+        warnings.append(f"检出记录缺 source 字段 {no_source}：来源级覆盖率不含这些记录，须声明")
+    anchor_missing = [a["reference_id"] for a in attribution if a["evidence_anchor_missing"]]
+    if attribution and anchor_missing:
+        warnings.append(f"漏检归因缺字段级证据锚点（evidence_anchor: file/field/record_id/value）"
+                        f" {len(anchor_missing)}/{len(attribution)} 条 {anchor_missing}：补锚点后才可逐条复核")
     by_reason = {}
     for a in attribution:
         by_reason[a["reason_code"]] = by_reason.get(a["reason_code"], 0) + 1
@@ -193,6 +273,20 @@ def analyze(data):
         source_hits[src]={m["reference_id"] for m in c["matched_detail"]}
     unique_hits={src:sorted(ids-set().union(*[v for k,v in source_hits.items() if k!=src]) if len(source_hits)>1 else ids)
                  for src,ids in source_hits.items()}
+    for src in per_source:
+        per_source[src]["unique_matched_ids"] = unique_hits.get(src, [])
+        per_source[src]["unique_matched_count"] = len(unique_hits.get(src, []))
+    fuzzy_n = len(base["fuzzy_matches_needing_verification"])
+    flagged = [m for m in base["matched_detail"] if m.get("match_flags")]
+    if flagged:
+        warnings.append(f"题名匹配存在年份/作者不一致标记 {[m['reference_id'] for m in flagged]}："
+                        "保留匹配但须逐条裁决并记录，不得静默接受")
+    conflicts = identifier_conflicts(deduped_refs, retrieved)
+    if conflicts:
+        warnings.append(f"标识冲突（同题不同 DOI）{len(conflicts)} 条：已单列 identifier_conflicts，裁决前按漏检计")
+    fingerprint = hashlib.sha256("\n".join(sorted(
+        f"{r.get('id')}|{norm_doi(r.get('doi')) or norm_title(r.get('title'))}"
+        for r in deduped_refs)).encode("utf-8")).hexdigest()[:16]
     unknown_n=by_reason.get("unknown_insufficient_evidence",0)
     if attribution and unknown_n/len(attribution)>1/3:
         warnings.append(f"unknown 归因占比 {unknown_n}/{len(attribution)} 超过 1/3,漏检分析未完成,须补查诊断字段")
@@ -208,6 +302,15 @@ def analyze(data):
       "evaluable_plus_unusable_equals_deduped":len(evaluable)+len(unusable)==len(deduped_refs)}
     result = {"reference_provenance": ref_block.get("provenance"),
               "reference_independent": independent,
+              "reference_set_version": ref_block.get("version"),
+              "denominator_fingerprint": fingerprint,
+              "fingerprint_note": "去重后参考集 id+标识的 SHA-256 前16位；同分母复算时指纹须一致，不一致说明分母被改动",
+              "fuzzy_match_count": fuzzy_n,
+              "coverage_excluding_fuzzy": (round((base["matched"]-fuzzy_n)/len(deduped_refs),4)
+                                           if deduped_refs else None),
+              "conservative_coverage_note": "剔除模糊题名匹配后的保守覆盖率；模糊匹配未裁决前主结论同时报此值",
+              "identifier_conflicts": conflicts,
+              "unmatchable_reference_ids": unmatchable,
               "denominator_definition": "独立参考集去重后条数；严禁以检出集定义分母",
               "retrieved_total": len(retrieved),
               "coverage_before_supplementary": base,
@@ -241,6 +344,54 @@ def analyze(data):
         result["supplementary_outside_reference"] = [
             r.get("id") for r in supp
             if (norm_doi(r.get("doi")) or norm_title(r.get("title"))) not in ref_keys]
+        newly = result["supplementary_newly_matched_ids"]
+        still_attr = [{"reference_id": r.get("id"),
+                       **attribute_miss(r, query_terms)} for r in still]
+        still_by_reason = {}
+        for a in still_attr:
+            still_by_reason[a["reason_code"]] = still_by_reason.get(a["reason_code"], 0) + 1
+        result["supplementary_marginal_benefit"] = {
+            "newly_matched_count": len(newly), "coverage_delta": result["coverage_delta"],
+            "zero_gain": len(newly) == 0,
+            "note": ("补检无新增命中：边际收益为零，遗漏未下降，如实报告残余遗漏，"
+                     "不得宣称改善" if not newly else
+                     "边际收益=新增命中数与覆盖率增量，同分母复算")}
+        result["still_missed_attribution"] = still_attr
+        result["still_missed_by_reason"] = still_by_reason
+        result["stop_assessment"] = (
+            "残余漏检为零，可停止补检" if not still else
+            "补检零新增命中：按停止规则评估终止，报告残余遗漏规模/类别/接受理由"
+            if not newly else
+            "补检仍有新增命中：可按残余漏检类别再定向一轮，或达查询预算后停止并报告残余")
+    # v4: unified per-reference hit matrix (one row per deduped reference item)
+    matched_by_id = {m["reference_id"]: m for m in base["matched_detail"]}
+    attr_by_id = {a["reference_id"]: a for a in attribution}
+    after_ids_all = ({m["reference_id"] for m in result["coverage_after_supplementary"]["matched_detail"]}
+                     if "coverage_after_supplementary" in result else set())
+    newly_set = set(result.get("supplementary_newly_matched_ids") or [])
+    hit_matrix = []
+    for ref in deduped_refs:
+        rid = ref.get("id"); m = matched_by_id.get(rid); a = attr_by_id.get(rid)
+        hit_matrix.append({
+            "reference_id": rid, "doi": ref.get("doi"), "title": ref.get("title"),
+            "usable": not is_unusable(ref),
+            "status": "matched" if m else "missed",
+            "match_basis": m["match_basis"] if m else None,
+            "match_flags": m.get("match_flags", []) if m else [],
+            "retrieved_id": m["retrieved_id"] if m else None,
+            "source": m["source"] if m else None,
+            "miss_reason_code": a["reason_code"] if a else None,
+            "miss_explanation": a["explanation"] if a else None,
+            "evidence": a["evidence"] if a else ref.get("evidence"),
+            "evidence_anchor": ref.get("evidence_anchor"),
+            "supplementary_status": ("newly_matched" if rid in newly_set else
+                                     "matched_before" if m else
+                                     "still_missed" if "coverage_after_supplementary" in result
+                                     else "not_supplemented")})
+    result["hit_matrix"] = hit_matrix
+    result["hit_matrix_rows"] = len(hit_matrix)
+    result["reconciliation"]["hit_matrix_rows_equals_deduped"] = \
+        len(hit_matrix) == len(deduped_refs)
     return result
 
 def self_test():
@@ -292,6 +443,33 @@ def self_test():
     assert v3["denominators"]["coverage_evaluable"]==0.5
     assert len(v3["reference_graph"]["dangling_edges"])==1
     assert [i["cumulative_matched"] for i in v3["iterations"]]==[1,2]
+    # v4: hit matrix / conservative coverage / marginal benefit / zero-gain
+    assert out["hit_matrix_rows"]==5
+    assert out["reconciliation"]["hit_matrix_rows_equals_deduped"] is True
+    hm={r["reference_id"]:r for r in out["hit_matrix"]}
+    assert hm["G1"]["status"]=="matched" and hm["G1"]["supplementary_status"]=="matched_before"
+    assert hm["G3"]["supplementary_status"]=="newly_matched"
+    assert hm["G2"]["status"]=="missed" and hm["G2"]["supplementary_status"]=="still_missed"
+    assert out["supplementary_marginal_benefit"]["newly_matched_count"]==1
+    assert out["supplementary_marginal_benefit"]["zero_gain"] is False
+    assert out["still_missed_by_reason"]=={"not_indexed":1,"filter_excluded":1,
+                                            "unknown_insufficient_evidence":1}
+    assert out["coverage_excluding_fuzzy"]==0.2 and out["denominator_fingerprint"]
+    assert [i["newly_matched_ids"] for i in v3["iterations"]]==[["A"],["C"]]
+    assert not any(i["zero_gain"] for i in v3["iterations"])
+    zg=analyze({"reference_set":{"provenance":"p","independent":True,"records":[
+        {"id":"A","doi":"10.1/a","title":"A"}]},
+      "retrieved":[{"id":"S1","doi":"10.1/x","title":"X","source":"Crossref"}],
+      "supplementary_retrieved":[{"id":"S2","doi":"10.1/y","title":"Y","source":"Crossref"}]})
+    assert zg["supplementary_marginal_benefit"]["zero_gain"] is True
+    assert "零新增" in zg["stop_assessment"]
+    conf=analyze({"reference_set":{"provenance":"p","independent":True,"records":[
+        {"id":"A","doi":"10.1/a","title":"Same title","year":2020,
+         "evidence_anchor":{"file":"case.json","field":"records[0]","record_id":"A","value":"10.1/a"}}]},
+      "retrieved":[{"id":"S1","doi":"10.1/preprint","title":"Same title","source":"Crossref"}]})
+    assert len(conf["identifier_conflicts"])==1
+    assert conf["hit_matrix"][0]["status"]=="missed"
+    assert conf["miss_attribution"][0]["evidence_anchor"]["field"]=="records[0]"
     print("OK coverage_gap self-test passed")
 
 if __name__ == "__main__":

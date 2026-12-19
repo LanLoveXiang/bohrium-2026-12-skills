@@ -65,3 +65,7 @@ python3 scripts/build_deck.py --self-test
 ```
 
 产物：presentation.pptx（含备注）、presentation.pdf 与 preview/page-*.png 预览、slides.html、evidence_map.md/csv、deck_manifest.json（页数/标题抽取/渲染状态验证）。
+
+## pages.json 字段（定稿生成前逐页填齐）
+
+每页：`title_claim`（结论句≤30字）/`bullets`（≤6条、每条≤40字）/`evidence`（图/表/段落）/`figure_ref`/`source_locator`（章节段落或页码）/`quote_or_value`（原文数值片段逐字，页面每个数值须能在其中找到）/`notes`（过渡/强调/预判问题，不复述要点）/`minutes`/`backup`（备份页标 true，不占固定页数）。生成后看 deck_manifest.json 的 warnings 逐项清零再交付。

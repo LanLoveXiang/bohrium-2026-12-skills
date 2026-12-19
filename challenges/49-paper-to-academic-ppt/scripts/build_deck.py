@@ -300,18 +300,78 @@ def write_evidence_map(data, outdir):
         rows.append({"page": i, "title_claim": p.get("title_claim") or p.get("title") or "",
                      "evidence": p.get("evidence") or p.get("figure_ref") or "",
                      "source_locator": p.get("source_locator") or "",
+                     "quote_or_value": p.get("quote_or_value") or "",
+                     "figure_ref": p.get("figure_ref") or "",
+                     "backup": bool(p.get("backup")),
+                     "verification_status": ("anchored" if (p.get("evidence") or p.get("figure_ref"))
+                                             and p.get("source_locator") and p.get("quote_or_value")
+                                             else "partial"),
                      "minutes": p.get("minutes", ""), "notes_present": bool(p.get("notes"))})
     with open(os.path.join(outdir, "evidence_map.csv"), "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()) if rows else
-                           ["page", "title_claim", "evidence", "source_locator", "minutes", "notes_present"])
+                           ["page", "title_claim", "evidence", "source_locator", "quote_or_value",
+                            "figure_ref", "backup", "verification_status", "minutes", "notes_present"])
         w.writeheader(); w.writerows(rows)
-    md = ["# 页级证据映射", "", "| 页 | 主张标题 | 证据（图/表/段落） | 原文定位 | 分钟 | 备注 |",
-          "|---|---|---|---|---|---|"]
+    md = ["# 页级证据映射", "",
+          "| 页 | 主张标题 | 证据（图/表/段落） | 原文定位 | 原文数值片段 quote_or_value | 核验状态 | 分钟 | 备注 |",
+          "|---|---|---|---|---|---|---|---|"]
     for r in rows:
         md.append(f"| {r['page']} | {r['title_claim']} | {r['evidence']} | {r['source_locator']} | "
-                  f"{r['minutes']} | {'有' if r['notes_present'] else '缺'} |")
+                  f"{r['quote_or_value']} | {r['verification_status']} | {r['minutes']} | "
+                  f"{'有' if r['notes_present'] else '缺'} |")
     open(os.path.join(outdir, "evidence_map.md"), "w", encoding="utf-8").write("\n".join(md) + "\n")
     return rows
+
+NUM_RE = re.compile(r"\d+(?:\.\d+)?\s*(?:%|‰|倍|小时|分钟|天|年|mg|g|kg|mL|L|mol|K|℃|°C|nm|μm|mm|cm|m|s)?")
+
+def validate_pages(data):
+    """页级硬校验：版面阈值、证据锚定粒度、备注重复、数值回溯、时长与页数对账。
+    返回 warnings 列表（不阻断生成，但必须进 manifest/result 并逐项处置）。"""
+    pages = data.get("pages") or []
+    warns = []
+    def add(page, issue, detail=""):
+        warns.append({"page": page, "issue": issue, "detail": detail})
+    seen_titles = {}
+    total_min = 0.0
+    for i, pg in enumerate(pages, 1):
+        title = str(pg.get("title_claim") or pg.get("title") or "")
+        bullets = [str(b) for b in (pg.get("bullets") or [])]
+        if not title: add(i, "missing_title")
+        if len(title) > 30: add(i, "title_over_30_chars", f"{len(title)}字，须先缩主张句而非缩字号")
+        if title in seen_titles: add(i, "duplicate_title", f"与第{seen_titles[title]}页标题相同")
+        seen_titles.setdefault(title, i)
+        if len(bullets) > 6: add(i, "bullets_over_6", f"{len(bullets)}条，细节移备注/备份页")
+        for b in bullets:
+            if len(b) > 40: add(i, "bullet_over_40_chars", b[:50])
+        if not (pg.get("evidence") or pg.get("figure_ref")): add(i, "missing_evidence")
+        if not pg.get("source_locator"): add(i, "missing_source_locator")
+        notes = str(pg.get("notes") or "")
+        if not notes: add(i, "missing_notes")
+        for b in bullets:
+            core = b.strip("• ·")
+            if core and len(core) >= 8 and core in notes:
+                add(i, "notes_duplicate_bullet", core[:50]); break
+        try: total_min += float(pg.get("minutes") or 0)
+        except (TypeError, ValueError): add(i, "minutes_not_numeric", str(pg.get("minutes")))
+        if not pg.get("minutes"): add(i, "missing_minutes")
+        # 数值回溯：标题/要点中的每个数值须能在 quote_or_value（原文数值片段）中找到
+        quote = str(pg.get("quote_or_value") or "")
+        shown = " ".join([title] + bullets)
+        nums = [m.group(0).strip() for m in NUM_RE.finditer(shown)
+                if any(ch.isdigit() for ch in m.group(0))]
+        unverified = [x for x in nums if x.replace(" ", "") not in quote.replace(" ", "")]
+        if unverified:
+            add(i, "unverified_numbers", "页面数值未在 quote_or_value 原文片段中出现: " + ",".join(unverified[:8]))
+        if pg.get("figure_ref") and pg.get("evidence") and str(pg["figure_ref"]) not in str(pg["evidence"]):
+            add(i, "figure_ref_not_in_evidence", f"{pg['figure_ref']} vs {pg['evidence']}")
+    talk = data.get("talk_minutes")
+    if talk and total_min and abs(total_min - float(talk)) / float(talk) > 0.10:
+        add(0, "total_minutes_deviation_over_10pct", f"页分钟合计{round(total_min,2)} vs 目标{talk}")
+    target = data.get("slide_count_target")
+    main_n = sum(1 for pg in pages if not pg.get("backup"))
+    if target and main_n != int(target):
+        add(0, "slide_count_target_mismatch", f"主页面{main_n} != 固定页数{target}（备份页另计）")
+    return warns
 
 def build(data, outdir, template=None, render=False):
     os.makedirs(outdir, exist_ok=True)
@@ -327,6 +387,14 @@ def build(data, outdir, template=None, render=False):
                 "evidence_coverage": (sum(1 for r in rows if r["evidence"]) / len(rows)) if rows else 0,
                 "pages_without_evidence": [r["page"] for r in rows if not r["evidence"]],
                 "pages_without_notes": [r["page"] for r in rows if not r["notes_present"]],
+                "strict_evidence_coverage": (sum(1 for r in rows if r["verification_status"] == "anchored")
+                                             / len(rows)) if rows else 0,
+                "pages_partial_anchor": [r["page"] for r in rows if r["verification_status"] != "anchored"],
+                "main_slide_count": sum(1 for r in rows if not r["backup"]),
+                "backup_slide_count": sum(1 for r in rows if r["backup"]),
+                "total_minutes": round(sum(float(r["minutes"] or 0) for r in rows
+                                           if str(r["minutes"]).replace(".", "", 1).isdigit()), 2),
+                "warnings": validate_pages(data),
                 "artifacts": ["presentation.pptx", "slides.html", "evidence_map.csv", "evidence_map.md"]}
     if render:
         manifest["render"] = render_preview(pptx_path, outdir)
@@ -343,7 +411,8 @@ def self_test():
         {"title_claim": "低温活性不足限制应用", "bullets": ["缺口：低温活性", "本工作：表面改性"],
          "evidence": "引言第1段", "source_locator": "p.1 引言", "notes": "先讲缺口再引出策略", "minutes": 2},
         {"title_claim": "转化率由41%提高到64%（n=3）", "bullets": ["图2曲线", "200小时衰减<5%"],
-         "evidence": "图2", "source_locator": "p.4 结果", "notes": "强调样本量与限定", "minutes": 2.5},
+         "evidence": "图2", "figure_ref": "图2", "quote_or_value": "转化率由41%提高到64%（n=3），200小时衰减小于5%",
+         "source_locator": "p.4 结果", "notes": "强调样本量与限定", "minutes": 2.5},
         {"title_claim": "结论与局限：水热稳定性未验证", "bullets": ["主结论", "局限与下一步"],
          "evidence": "讨论末段", "source_locator": "p.6 讨论", "notes": "主动讲局限", "minutes": 1.5}]}
     with tempfile.TemporaryDirectory() as td:
@@ -354,6 +423,15 @@ def self_test():
         # 模板模式：用刚生成的 deck 当模板，验证母版/版式继承与换页
         m2 = build(data, os.path.join(td, "t2"), template=os.path.join(td, "presentation.pptx"))
         assert m2["verification"]["slide_count"] == 3 and m2["template"]["master_layout_theme_preserved"]
+        bad = {"talk_minutes": 5, "slide_count_target": 2, "pages": [
+            {"title_claim": "x" * 31, "bullets": ["b"] * 7, "notes": "", "minutes": 9}]}
+        issues = {w["issue"] for w in validate_pages(bad)}
+        assert {"title_over_30_chars", "bullets_over_6", "missing_evidence",
+                "missing_source_locator", "missing_notes",
+                "total_minutes_deviation_over_10pct",
+                "slide_count_target_mismatch"} <= issues, issues
+        assert not [w for w in validate_pages(data) if w["issue"] == "unverified_numbers"
+                    and w["page"] == 2], validate_pages(data)
         print("OK build_deck self-test; render:", m.get("render", {}).get("render_status"),
               "preview_pages:", m.get("render", {}).get("preview_page_count"))
 

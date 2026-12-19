@@ -83,6 +83,22 @@ def build(doc):
                                     f"{did} 立场无效: {stance!r}，应为 {sorted(STANCES)}")); continue
             coverage[did][stance] += 1
             stances[stance].append(did)
+            # 轻量警告:数值/条件完整性(只警告不改值)
+            if isinstance(pos.get("value"), (int, float)):
+                if stance == "not_addressed":
+                    issues.append(issue("warning", "not_addressed_with_value", str(cid),
+                                        f"{did} 标 not_addressed 却带数值 {pos['value']}:"
+                                        "确认是未涉及还是漏登记立场,该值不参与数值比较"))
+                else:
+                    if not str(pos.get("unit") or "").strip():
+                        issues.append(issue("warning", "value_no_unit", str(cid),
+                                            f"{did} 数值缺单位:单位随值记录,无单位不进定量合成"))
+                    if not str(pos.get("conditions") or "").strip():
+                        issues.append(issue("warning", "value_no_conditions", str(cid),
+                                            f"{did} 数值缺条件:条件(样本/口径/预算等)随值记录"))
+            if stance == "mixed" and not str(pos.get("conditions") or "").strip():
+                issues.append(issue("warning", "mixed_no_conditions", str(cid),
+                                    f"{did} mixed 缺条件:mixed 必须写清有条件支持的条件"))
             if stance != "not_addressed":
                 if not (pos.get("locator") or "").strip():
                     issues.append(issue("error", "position_no_locator", str(cid),
@@ -91,9 +107,12 @@ def build(doc):
                     issues.append(issue("warning", "position_no_quote", str(cid),
                                         f"{did} 立场缺原文摘录，复核时需回原文"))
             row["cells"][did] = {"stance": stance, "value": pos.get("value"),
-                                 "unit": pos.get("unit"), "locator": pos.get("locator"),
-                                 "conditions": pos.get("conditions")}
-            if isinstance(pos.get("value"), (int, float)):
+                                 "unit": pos.get("unit"), "conditions": pos.get("conditions"),
+                                 "source_document_id": did,
+                                 "paragraph_id": pos.get("paragraph_id"),
+                                 "locator": pos.get("locator"),
+                                 "quote": pos.get("quote")}
+            if stance != "not_addressed" and isinstance(pos.get("value"), (int, float)):
                 numeric.append((did, pos["value"], pos.get("unit"), pos.get("conditions")))
         for did, n in seen_docs.items():
             if n > 1:
@@ -105,7 +124,9 @@ def build(doc):
                                     f"文档 {did} 对该主张无记录：须显式标 not_addressed，"
                                     "空白会被误读为默认同意"))
                 row["cells"][did] = {"stance": "not_addressed", "value": None,
-                                     "unit": None, "locator": None, "conditions": None,
+                                     "unit": None, "conditions": None,
+                                     "source_document_id": did, "paragraph_id": None,
+                                     "locator": None, "quote": None,
                                      "inferred_missing": True}
         if stances.get("support") and stances.get("oppose"):
             conflicts.append({"claim_id": cid, "type": "stance_conflict",
@@ -145,20 +166,31 @@ def build(doc):
             "coverage": {d: dict(c) for d, c in coverage.items()}}
 
 
+def _cell_text(c, doc_id):
+    """五段格式:值+单位|条件|source_document_id|paragraph_id/定位|原文片段。"""
+    def clean(x):
+        return str(x).replace("|", "／").replace("\n", " ").strip() if x not in (None, "") else "—"
+    stance = STANCE_MARK.get(c.get("stance"), "?")
+    if c.get("stance") == "not_addressed" and c.get("value") is None:
+        seg1 = f"{stance}（未报告）"
+    elif c.get("value") is not None:
+        seg1 = f"{stance} {c['value']}{c.get('unit') or ''}"
+    else:
+        seg1 = stance
+    # paragraph_id 缺失时用页/表/图定位,绝不编造 paragraph_id
+    loc = c.get("paragraph_id") or c.get("locator")
+    return "｜".join([clean(seg1), clean(c.get("conditions")),
+                      clean(c.get("source_document_id") or doc_id),
+                      clean(loc), clean(c.get("quote"))])
+
+
 def to_markdown(report):
     docs = report["documents"]
-    lines = ["| 主张 | 主题 | " + " | ".join(docs) + " |",
+    lines = ["单元格五段格式：值（单位）｜条件｜source_document_id｜paragraph_id/定位｜原文片段", "",
+             "| 主张 | 主题 | " + " | ".join(docs) + " |",
              "|---|---|" + "---|" * len(docs)]
     for row in report["matrix"]:
-        cells = []
-        for d in docs:
-            c = row["cells"].get(d, {})
-            txt = STANCE_MARK.get(c.get("stance"), "?")
-            if c.get("value") is not None:
-                txt += f" {c['value']}{c.get('unit') or ''}"
-            if c.get("locator"):
-                txt += f"（{c['locator']}）"
-            cells.append(txt)
+        cells = [_cell_text(row["cells"].get(d, {}), d) for d in docs]
         stmt = (row.get("statement") or "").replace("|", "／")
         lines.append(f"| {row['claim_id']}: {stmt} | {row.get('topic') or ''} | "
                      + " | ".join(cells) + " |")
@@ -196,6 +228,21 @@ def self_test():
                        "positions": [{"doc_id": "DX", "stance": "maybe"}]}]}
     codes = {i["code"] for i in build(bad)["issues"]}
     assert "too_few_documents" in codes and "unknown_document" in codes, codes
+    # 五段格式与 quote 保留
+    cell = r["matrix"][0]["cells"]["D1"]
+    assert cell["quote"] == "q" and cell["source_document_id"] == "D1", cell
+    assert "87.5%｜450°C｜D1｜p.3｜q" in md, md
+    assert "未涉及（未报告）｜—｜D3｜—｜—" in md, md
+    # 轻量警告
+    warn_doc = {"documents": [{"id": "D1"}, {"id": "D2"}],
+                "claims": [{"claim_id": "C1", "topic": "t", "statement": "s",
+                            "positions": [
+                                {"doc_id": "D1", "stance": "mixed", "value": 3,
+                                 "locator": "p.1", "quote": "q"},
+                                {"doc_id": "D2", "stance": "not_addressed", "value": 9}]}]}
+    wcodes = {i["code"] for i in build(warn_doc)["issues"]}
+    assert {"value_no_unit", "value_no_conditions", "mixed_no_conditions",
+            "not_addressed_with_value"} <= wcodes, wcodes
     print("self-test OK: build_alignment_matrix")
 
 

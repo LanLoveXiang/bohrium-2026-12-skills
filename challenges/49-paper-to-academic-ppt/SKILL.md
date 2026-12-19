@@ -48,6 +48,8 @@ description: 把一篇论文转成学术汇报幻灯大纲时使用：按章节�
 - [ ] 预览 PDF/PNG 页数=幻灯片数，或 render_status 如实记录不可用原因
 - [ ] 数值/单位/图号与原文逐一一致，局限至少一页或结论页含限定
 - [ ] 备注与页面不重复；删减清单完整；result.json 含脚本与渲染证据
+- [ ] manifest.warnings 逐项处置（标题>30字/要点>6条或>40字/缺证据/缺定位/缺备注/数值未回溯/时长偏差>10%/页数不符），未清零项进 uncertainties
+- [ ] 六张强制表齐全；strict_evidence_coverage（证据+定位+原文片段三全）已报告，partial 页逐页说明
 
 ## 异常与不确定性
 
@@ -57,6 +59,19 @@ PDF 加密/图表为图片/公式为图片：只引编号与可读文本，标 u
 
 `/app/output`：`presentation.pptx`（可编辑演示，含演讲者备注）、`presentation.pdf`+`preview/page-*.png`（渲染预览）、`slides.html`（可编辑 HTML 兜底）、`evidence_map.md/csv`（页级证据映射）、`deck_manifest.json`（页数/验证/渲染状态/模板继承记录）、`deletion_log.md`、`result.json`。
 result.json：case_id、result{page_count,slide_count_target,total_minutes,evidence_coverage,template_used,render_status}、evidence[]（每页 claim/source/locator/quote_or_value + 脚本 manifest 摘要）、status、uncertainties[]、artifacts[]、log[]（两段脚本命令与退出码、规则版本）。output_contract 另有字段逐项补齐。
+
+## 强制交付表（逐表交付，缺表在 uncertainties 说明；字段不得合并省略）
+
+1. **页级交付表**：`页 | 类型(封面/背景/方法/结果/讨论/结论/备份) | 结论式标题 | 要点数 | evidence(图/表/段落) | source_locator(章节+段落或页码) | quote_or_value(原文数值片段逐字) | figure_ref | minutes | 备注要点(过渡/强调/预判问题) | 核验状态(anchored/partial)`。pages.json 每页必须含 quote_or_value；build_deck 的 evidence_map 与 manifest.warnings 以此对账，`unverified_numbers`（页面数值不在 quote_or_value 中）逐项清零或降主张强度后重跑。
+2. **图表数据回溯表**：`图/表编号 | 原图题 | 类型(实验数据/示意图/流程图/他人结果转引) | 横纵轴与单位 | 分组与 n | 统计方法 | 页面引用页 | 图注限定词`。示意图/流程图只讲结构不报数值；他人结果标注出处不作本文结果；大表只截关键行并注明截取范围，完整表进备份页。
+3. **数值核对表**：`页面数值 | 原文数值 | 单位 | 样本量 | 限定词(提示/显著/趋势) | 定位 | 一致?`。标题与要点出现的每个数值一行；四舍五入须注明原值与舍入位；p 值不写成效应量，百分比注明分母。
+4. **六要素覆盖表**：主线/页结构/图表引用/讲解备注/模板约束/导出渲染逐项 `覆盖方式 | 证据文件 | 缺口`，任一缺口写处置，不以「已生成 PPTX」代替六项核对。
+5. **增益对照记录表**（同论文/同模板/同页数上限下与基础方案对照，平台提供对照时填实测、无对照时只填本包侧指标并声明）：`指标(无证据页数/数值不一致数/溢出页数/人工需改页数/端到端步骤数) | 本包 | 基础方案(有据才填)`，禁止编造对照数值。
+6. **版本与渲染记录表**：`模板文件与版式 | 字体(标题/正文/回退) | 渲染工具与状态 | PDF/PNG 页数 | 修改轮次与每轮改动`，与 deck_manifest.json 对账。
+
+**复核入口**：评审任选一页 → evidence_map 该行 → quote_or_value 回原文定位 → 数值核对表逐值比对 → preview/page-N.png 看溢出 → notes 看讲解与预判问题；任一环断裂即该页 partial 并在 result 声明。脚本复跑命令与规则版本写入 log，同一 pages.json 重跑应得相同页数与 warnings。
+
+**与基础方案的边界**：通用 PPT 生成工具解决「排版成页」，手工排版解决「版式精修」；本包解决两者都不保证的三件事——主线与论文贡献一致（非段落搬运）、每页数值可回溯到原文片段、模板母版继承下仍可编辑可渲染。不做论文精读结论生成、科研绘图美化与学术润色（相邻课题），输入缺失时不以生成内容冒充论文事实。
 
 ## 禁止事项
 

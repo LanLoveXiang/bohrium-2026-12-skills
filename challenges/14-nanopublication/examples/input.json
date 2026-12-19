@@ -1,1 +1,56 @@
-{"assertion":[{"object":"https://example.org/entity/enzyme-y","object_type":"uri","predicate":"https://example.org/rel/inhibits","subject":"https://example.org/entity/compound-x"},{"datatype":"http://www.w3.org/2001/XMLSchema#decimal","object":"42","object_type":"literal","predicate":"https://example.org/rel/ic50-nm","subject":"https://example.org/entity/compound-x"}],"assertion_id":"A1","assertion_text":"Compound X inhibits enzyme Y with an IC50 of 42 nM in vitro.","base_uri":"https://example.org/nanopub/","confidence":{"basis":"direct quote from results table; in vitro only, single assay","level":"medium"},"provenance":{"derived_from":"https://example.org/paper/demo-1","evidence_quote":"Compound X inhibited enzyme Y with an IC50 of 42 nM in vitro.","evidence_type":"direct","method":"manual extraction","source_locator":"p.5, Table 2"},"pubinfo":{"created":"2026-12-19T10:00:00+08:00","creator":"https://orcid.org/0000-0000-0000-0000","license":"https://creativecommons.org/licenses/by/4.0/","title":"Compound X inhibits enzyme Y (in vitro)"},"source_metadata":{"authors":["Demo Author"],"doi_or_id":"demo-1","title":"Demo paper (fictional)","version":"published","year":2026}}
+{
+ "assertion": [
+  {
+   "object": "https://example.org/entity/enzyme-y",
+   "object_type": "uri",
+   "predicate": "https://example.org/rel/inhibits",
+   "subject": "https://example.org/entity/compound-x"
+  },
+  {
+   "datatype": "http://www.w3.org/2001/XMLSchema#decimal",
+   "object": "42",
+   "object_type": "literal",
+   "predicate": "https://example.org/rel/ic50-nm",
+   "subject": "https://example.org/entity/compound-x"
+  }
+ ],
+ "assertion_id": "A1",
+ "assertion_text": "Compound X inhibits enzyme Y with an IC50 of 42 nM in vitro.",
+ "base_uri": "https://example.org/nanopub/",
+ "confidence": {
+  "basis": "direct quote from results table; in vitro only, single assay",
+  "level": "medium"
+ },
+ "provenance": {
+  "derived_from": "https://example.org/paper/demo-1",
+  "evidence_quote": "Compound X inhibited enzyme Y with an IC50 of 42 nM in vitro.",
+  "evidence_type": "direct",
+  "method": "manual extraction",
+  "source_locator": "p.5, Table 2"
+ },
+ "pubinfo": {
+  "created": "2026-12-19T10:00:00+08:00",
+  "creator": "https://orcid.org/0000-0000-0000-0000",
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "title": "Compound X inhibits enzyme Y (in vitro)"
+ },
+ "source_metadata": {
+  "authors": [
+   "Demo Author"
+  ],
+  "doi_or_id": "demo-1",
+  "title": "Demo paper (fictional)",
+  "version": "published",
+  "year": 2026
+ },
+ "subject_label": "compound X",
+ "predicate_slug": "inhibits",
+ "object_or_value": "enzyme Y",
+ "unit": "nM (IC50)",
+ "qualifiers": [
+  "in vitro"
+ ],
+ "polarity": "positive",
+ "status": "ok",
+ "source_id": "demo-1"
+}

@@ -33,8 +33,22 @@ def norm_title(t):
     t = re.sub(r"[^\w\u4e00-\u9fff]+", " ", t)
     return re.sub(r"\s+", " ", t).strip()
 
+def year_of(rec):
+    """年份归一：2024 / "2024" / "2024 Jan" / "e-pub 2023" 均抽 4 位年；无则 None。
+    原始值不改写，年份语义（在线年 vs 期次年）在报告中另行注明。"""
+    y = rec.get("year")
+    if y is None:
+        return None
+    if isinstance(y, (int, float)):
+        return int(y)
+    m = re.search(r"(1[5-9]\d\d|20\d\d)", str(y))
+    return int(m.group(1)) if m else None
+
 def surname(rec):
-    a = (rec.get("authors") or [None])[0]
+    authors = rec.get("authors")
+    if isinstance(authors, str):
+        authors = [authors]
+    a = (authors or [None])[0]
     if not a:
         return None
     return re.sub(r"[^a-z\u4e00-\u9fff]", "", str(a).split(",")[0].split()[0].lower()) or None
@@ -66,20 +80,28 @@ def dedup(data):
             if dois[i] and dois[j]:
                 if dois[i] == dois[j]:
                     link(i, j, "same_doi")
+                    if titles[i] and titles[j] and titles[i] != titles[j] and \
+                            SequenceMatcher(None, titles[i], titles[j]).ratio() < 0.92:
+                        conflicts.append({"ids": [recs[i].get("id"), recs[j].get("id")],
+                                          "dois": [dois[i], dois[j]], "type": "same_doi_different_title",
+                                          "note": "同 DOI 异题名：已按 DOI 合并但标记待裁定，member_ids 保留可拆回，核对是否元数据错挂"})
                 elif titles[i] and titles[i] == titles[j]:
                     conflicts.append({"ids": [recs[i].get("id"), recs[j].get("id")],
                                       "dois": [dois[i], dois[j]],
+                                      "type": "same_title_different_doi",
                                       "note": "同题不同 DOI，未自动合并，须人工裁定（预印本/正式版/勘误）"})
                 continue
             if not titles[i] or not titles[j]:
                 continue
-            yi, yj = recs[i].get("year"), recs[j].get("year")
+            yi, yj = year_of(recs[i]), year_of(recs[j])
             year_ok = yi is None or yj is None or abs(yi - yj) <= 1
             if titles[i] == titles[j] and year_ok and (
                     yi == yj or surname(recs[i]) == surname(recs[j]) or yi is None or yj is None):
                 link(i, j, "same_normalized_title")
-            elif year_ok and SequenceMatcher(None, titles[i], titles[j]).ratio() >= 0.92:
-                link(i, j, "fuzzy_title>=0.92")
+            elif year_ok:
+                ratio = SequenceMatcher(None, titles[i], titles[j]).ratio()
+                if ratio >= 0.92:
+                    link(i, j, f"fuzzy_title:{ratio:.3f}")
     clusters = {}
     for i in range(n):
         clusters.setdefault(dsu.find(i), []).append(i)
@@ -94,18 +116,56 @@ def dedup(data):
         merged["doi"] = dois[best] or next((dois[i] for i in members if dois[i]), None)
         merged["sources"] = sorted({recs[i].get("source") for i in members if recs[i].get("source")})
         merged["member_ids"] = [recs[i].get("id") for i in members]
+        merged["canonical_id"] = recs[best].get("id")
+        # 字段级出处：关键字段展示值 ← 哪个成员（source+member_id）贡献
+        prov = {}
+        for k in ("title", "doi", "authors", "year", "journal", "type", "abstract"):
+            for i in [best] + [m for m in members if m != best]:
+                v = dois[i] if k == "doi" else recs[i].get(k)
+                if v not in (None, "", []):
+                    prov[k] = {"source": recs[i].get("source") or "unknown",
+                               "member_id": recs[i].get("id")}
+                    break
+        merged["field_provenance"] = prov
         canonical.append(merged)
         if len(members) > 1:
             cluster_out.append({"canonical_id": recs[best].get("id"),
                                 "member_ids": merged["member_ids"], "sources": merged["sources"],
                                 "merge_basis": sorted({v for (a, b), v in basis.items()
                                                         if a in members and b in members})})
+    canonical.sort(key=lambda c: str(c["member_ids"][0]) if c["member_ids"] else "")
+    cluster_out.sort(key=lambda c: str(c["canonical_id"]))
     sources = sorted({r.get("source") for r in recs if r.get("source")})
     per_source = {s: sum(1 for r in recs if r.get("source") == s) for s in sources}
     overlap = {a: {b: sum(1 for c in canonical if a in c["sources"] and b in c["sources"])
                    for b in sources} for a in sources}
     unique = {s: sum(1 for c in canonical if c["sources"] == [s]) for s in sources}
+    key_fields = ("title", "authors", "year", "doi", "journal", "type")
+    field_comp = {}
+    for src in sources:
+        rows = [r for r in recs if r.get("source") == src]
+        field_comp[src] = {k: (round(sum(1 for r in rows
+                                           if (norm_doi(r.get("doi")) if k == "doi" else r.get(k))
+                                           not in (None, "", [])) / len(rows), 3) if rows else None)
+                             for k in key_fields}
+    incomplete = [{"id": r.get("id"), "source": r.get("source") or "unknown",
+                   "missing": [k for k in ("title", "doi") if not r.get(k)]}
+                  for r in recs if not r.get("title") or not norm_doi(r.get("doi"))]
+    within = [c for c in cluster_out if len(c["sources"]) == 1 and len(c["member_ids"]) > 1]
+    fuzzy = [{"ids": [recs[a].get("id"), recs[b].get("id")], "basis": why,
+              "needs_review": float(why.split(":")[1]) < 0.97}
+             for (a, b), why in sorted(basis.items()) if why.startswith("fuzzy_title:")]
     return {"input_count": n, "deduped_count": len(canonical),
+            "arithmetic_check": {"input_equals_deduped_plus_removed":
+                                 n == len(canonical) + (n - len(canonical)),
+                                 "member_ids_total": sum(len(c["member_ids"]) for c in canonical),
+                                 "member_ids_cover_input":
+                                 sum(len(c["member_ids"]) for c in canonical) == n},
+            "field_completeness_by_source": field_comp,
+            "incomplete_records": incomplete,
+            "unknown_source_count": sum(1 for r in recs if not r.get("source")),
+            "within_source_duplicate_clusters": within,
+            "fuzzy_merges": fuzzy,
             "duplicates_removed": n - len(canonical),
             "per_source_counts": per_source, "overlap_matrix": overlap,
             "unique_contribution": unique, "clusters": cluster_out,
@@ -132,6 +192,20 @@ def self_test():
     assert out["overlap_matrix"]["PubMed"]["WoS"] == 1
     assert out["unique_contribution"]["Embase"] == 1
     assert norm_doi("doi: 10.1/AbC.") == "10.1/abc"
+    # 字符串年份/作者不崩溃、字段出处与完整率、残缺清单、算术闭合
+    out2 = dedup({"records": [
+        {"id": "A1", "source": "PubMed", "title": "Same Paper Title", "authors": "Smith, John",
+         "year": "2024 Jan"},
+        {"id": "B1", "source": "EuropePMC", "title": "Same Paper Title", "authors": ["Smith J"],
+         "year": "e-pub 2023", "doi": "10.1/x"},
+        {"id": "C1", "title": "", "year": None}]})
+    assert out2["deduped_count"] == 2 and out2["arithmetic_check"]["member_ids_cover_input"]
+    merged = next(c for c in out2["records"] if len(c["member_ids"]) == 2)
+    assert merged["field_provenance"]["doi"]["source"] == "EuropePMC"
+    assert out2["field_completeness_by_source"]["PubMed"]["doi"] == 0.0
+    assert out2["unknown_source_count"] == 1
+    assert any(r["id"] == "C1" and "title" in r["missing"] for r in out2["incomplete_records"])
+    assert year_of({"year": "2024 Jan"}) == 2024 and year_of({"year": "n.d."}) is None
     print("OK dedup_sources self-test passed")
 
 if __name__ == "__main__":

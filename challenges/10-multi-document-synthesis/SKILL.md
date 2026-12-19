@@ -11,10 +11,17 @@ description: 整合多篇文献时使用：建立主张对齐矩阵，逐篇登�
 
 1. **先盘点材料**：读 `/input/case.json`、`/input/comparison-workorder.json`（如有）与全部语料文档，逐篇登记 source_document_id、题名、年份、类型、内容可得性；只有摘要的篇目标注并降级其立场强度。
 2. **Save early**：盘点后立即写 `/app/output/result.json` 骨架（case_id、result、evidence、status、uncertainties），比较矩阵逐格增量填入。
-3. **先定字段字典再抽取**：按 rules.md 字段字典（对象、数据、方法、条件、指标、结论、局限）统一定义后逐篇抽取；每格固定记录：值+单位、适用条件、source_document_id、paragraph_id（或页/表/图定位）、原文片段。未报告显式写「未报告」，禁止留空、禁止用其他篇的值填补。
+3. **先定字段字典再抽取**：按 rules.md 字段字典（对象、数据、方法、条件、指标、结论、局限）冻结定义后逐篇抽取（抽取中不改定义；确需改则全表按新定义复核并记录）；每格固定五段：`值+单位｜条件｜source_document_id｜paragraph_id｜原文片段`。**paragraph_id 不存在/材料未给时不得编造**：第四段改填页码/表/图定位，并在 uncertainties 写明「无 paragraph_id，以页/表定位+原文片段回溯」；原文片段缺失同样进 uncertainties。未报告显式写「未报告」，禁止留空、禁止用其他篇的值填补。
 4. **可比性门（定量合成前必过）**：逐项核对任务、指标、单位、材料、污染物/对象、预算等条件是否可比；不可比的篇目/数值只并列呈现并列入不可比清单，禁止跨数据集、跨口径合并平均。
 5. **脚本调用**：主张对齐数据整理为 alignment_input.json 后运行 `python3 /skills/weekly-skill/scripts/build_alignment_matrix.py alignment_input.json --out alignment_report.json --md alignment_matrix.md`（路径不存在时在 Skill 目录内定位），冲突清单逐条处置并纳入 evidence。脚本失败时记录原因并手工建矩阵，不得跳过冲突处置。
-6. **结束前自检**：①矩阵无空白格（未报告已显式标注）；②每格有来源 id+定位+原文片段；③数值带单位与口径、换算写明公式；④冲突逐条有归因（真冲突/条件不同/口径不同）；⑤结论分共识/分歧/缺口且回指矩阵行；⑥result.json 可解析。
+6. **结束前自检（一页式完整性核对，逐项打勾写入 synthesis.md 末尾）**：
+   - [ ] 全部文档：盘点清单每篇都出现在矩阵列中（排除的篇目有排除理由记录，不静默消失）
+   - [ ] 全部字段组：对象/数据/方法/条件/指标/结论/局限每组都有矩阵行，或显式列入未报告/不可比清单并写原因
+   - [ ] workorder 全部维度：comparison-workorder（如有）指定的每个比较维度都落入矩阵行/未报告/不可比清单，无遗漏维度
+   - [ ] 矩阵无空白格（未报告已显式标注）；每格五段齐全（值+单位｜条件｜source_document_id｜paragraph_id 或页/表定位｜原文片段）
+   - [ ] 数值带单位与条件、换算写明公式；脚本警告（缺单位/缺条件/mixed 缺条件/not_addressed 带数值）逐条处置或进 uncertainties
+   - [ ] 冲突逐条有归因（真冲突/条件不同/口径不同）；不可比清单齐全且未跨口径合并
+   - [ ] 结论分共识/分歧/缺口且回指矩阵行；result.json 可解析
 
 ### 强制交付物与单元格模板
 比较矩阵行=字段/主张、列=文档；每格内容固定为：`值（单位）｜条件｜source_document_id｜paragraph_id/定位｜原文片段`。交付物：字段字典、比较矩阵、方法/条件对齐表、冲突清单与归因、不可比清单、整合报告（共识/分歧/缺口）、`/app/output/result.json`。

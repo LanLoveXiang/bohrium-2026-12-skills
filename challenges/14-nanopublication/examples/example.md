@@ -22,3 +22,7 @@ python3 scripts/nanopub_build.py examples/input.json -o nanopub.trig --report va
 ## 批量模式（正式任务）
 
 正式任务材料含多条关键结论时，把每条断言按相同结构组装为 `{"items":[断言1, 断言2, ...]}`（含 assertion_id、assertion_text、confidence、source_metadata），同一命令运行：脚本拼接全部四图 TriG，报告含 assertion_table、重复断言检测与汇总计数。断言表行数须与 TriG 中 nanopublication 数一致。
+
+## 20 条断言样例集（复用演示）
+
+`examples/sample20.json`：20 条虚构断言的批量样例，覆盖受控词表主要关系、positive/negative/no_evidence 三种极性、数值断言（IC50/效应量/相关系数）、限定条件、direct/indirect 证据与置信度分级。实跑：20 条全部 publishable、errors 0、谓语词表覆盖 20/20、TriG 含 20 个 nanopublication；warnings 仅为 example.org 模板 URI 待映射提示。样例为虚构演示，不是真实文献或正式案例结果；他人可直接替换 items 内容复用到新论文。

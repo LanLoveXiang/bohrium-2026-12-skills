@@ -43,7 +43,7 @@ error（不修复不可发布）：缺任一命名图、图间引用不闭合、
 | indirect | 需由原文多处或一步推论得出 | 写明推论步与所用片段，置信度至多 medium |
 | missing | 找不到支撑片段 | status=evidence_missing，置信度 low，进异常表；不得编造摘录凑证据 |
 
-最小充分：摘录取能支撑断言的最短完整片段（通常一句或表内一行），不整段复制；定位精确到页码+段落/表号/图号。证据强度与断言强度匹配：单篇小样本/体外结果不得形式化为普适结论，限定里保留样本与场景。跨图表证据双定位（图表号+正文引用段落），图表数值读不准标 approximate。
+最小充分：摘录取能支撑断言的最短完整片段（通常一句或表内一行），不整段复制（脚本对 >600 字符摘录报警）；定位精确到**句子/表格行级**：`p.5, Results para 2`、`p.5, Table 2, row IC50`、`Fig. 3B + p.7 para 1`，只写章节名或「见正文」不合格（脚本报警）。断言数值核对：assertion_text 中每个数值必须出现在摘录中，脚本逐数比对报警；换算/推导值（如由 CI 推 SE）在 confidence_basis 写明推导式与所用原文数值，不冒充原文数值。证据强度与断言强度匹配：单篇小样本/体外结果不得形式化为普适结论，限定里保留样本与场景。跨图表证据双定位（图表号+正文引用段落），图表数值读不准标 approximate。置信度—证据一致性：indirect/missing 不得 high，evidence_missing 不得 high，脚本报警须清零或降级；极性一致性：断言含否定表述而 polarity=positive 须复核（negative=发现无关联，no_evidence=未发现/未报告）。
 
 ## 八、关系受控词表映射
 谓语优先映射到受控词表（slug），映射保留原词对照；映射不了标 unmapped 并保留原文谓语，不硬套近义关系（associated-with ≠ causes，correlated-with ≠ predicts）。
@@ -72,7 +72,7 @@ error（不修复不可发布）：缺任一命名图、图间引用不闭合、
 confidence_basis 必填一句话依据（证据类型+样本/限定+缺口），禁止无依据数值置信度（如随手写 0.9）；原文报告置信区间/显著性时原样登记进 qualifiers，不换算成自创分数。
 
 ## 十、字段字典（断言表与脚本输入）
-脚本批量输入 `{"items":[...]}`，每条字段：`assertion_id`（A1、A2…）、`assertion_text`（单一可验证陈述）、`assertion[]`（subject/predicate/object/object_type/datatype）、`provenance{derived_from, evidence_quote, evidence_type, source_locator, method}`、`pubinfo{creator, created, license, title}`、`confidence{level, basis}`、`source_metadata{title, authors[], year, version, doi_or_id}`、`base_uri`。断言表（表 B）字段与之一一对应并加 subject/predicate 受控词/object_or_value/unit/qualifiers/polarity/nanopub_id/status；下游按表 B 即可解析，不需清洗 TriG。来源元数据五字段（题名/作者/年份/版本/标识符）缺一在表 A missing_fields 与脚本 warning 中双登记。
+脚本批量输入 `{"items":[...]}`，每条字段：`assertion_id`（A1、A2…）、`assertion_text`（单一可验证陈述）、`assertion[]`（subject/predicate/object/object_type/datatype）、`provenance{derived_from, evidence_quote, evidence_type, source_locator, method}`、`pubinfo{creator, created, license, title}`、`confidence{level, basis}`、`source_metadata{title, authors[], year, version, doi_or_id}`、`base_uri`，及表 B 透传字段 `subject_label/predicate_slug/object_or_value/unit/qualifiers[]/polarity/status/source_id`（输入时一并填写，脚本原样透传生成完整断言表行，缺省由首条三元组派生）。限定/极性/证据类型/置信度同时写入 TriG provenance，聚合方只读 TriG 也能看到断言边界。批量报告含 summary（证据类型/置信度/极性/状态分布、谓语词表覆盖、模板 URI 计数、evidence_missing 清单）供增益对照复算。下游按表 B 即可解析，不需清洗 TriG。来源元数据五字段（题名/作者/年份/版本/标识符）缺一在表 A missing_fields 与脚本 warning 中双登记。可复用样例：`examples/sample20.json`（20 条虚构断言，覆盖词表/极性/数值/限定，替换 items 即可复用到新论文）。
 
 ## 十一、去重、合并与冲突
 同主体-关系-宾语-限定-极性的断言为重复：合并为一条，证据取最完整者，其余证据登记在表 E；脚本以内容哈希检出完全重复。限定不同（如不同剂量/物种）不是重复，各自保留。结论冲突（同关系相反极性或数值矛盾）：各自形式化、互引、status=conflict，不合并、不裁决，provenance 登记冲突来源。同一断言在摘要与正文重复出现时只建一条，定位登记正文处并注摘要亦述。
@@ -98,3 +98,10 @@ confidence_basis 必填一句话依据（证据类型+样本/限定+缺口），
 | 断言与证据冲突 | 双报原文，status=conflict，不改断言迁就证据 |
 | 字段缺失（作者/年份/许可） | 标 missing，不默认套用；license 缺失时 publishable 降级声明 |
 | 材料冲突（多版本不一致） | 以案例指定版本为准并登记版本，另一版本差异进 uncertainties |
+| 预印本与正式版并存 | 以案例指定版本为准，version 字段登记；两版数值不同各自标版本，不混用摘录 |
+| 表格数值缺单位/口径 | unit 标 missing 并降置信度，不凭常识补单位；裸数值三元组须带 datatype |
+| 补充材料中的断言 | 定位写补充文件名+表/图号，source_id 区分正文与补充材料 |
+| 非英文原文 | 摘录保留原文语言，assertion_text 可用工作语言但须注译自原文，数值/否定词对照原文核 |
+| 同主体-关系多宾语/极性相反 | 脚本 potential_conflicts 单列；各自保留互引标 conflict，人工核对是条件差异还是真冲突 |
+| 近重复（同三元组不同限定） | 脚本 near_duplicates 单列；限定不同不是重复，确认后各自保留并在表 E 登记 |
+| 复核分歧（方向/极性/限定/证据） | 填表 G review_log；改判后重跑脚本，维持原判写理由，未解决降级进 uncertainties |

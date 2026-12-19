@@ -1,0 +1,993 @@
+{
+ "_note": "FICTIONAL sample set of 20 assertions for interface/reuse demonstration; not real literature, not a formal case result.",
+ "items": [
+  {
+   "assertion_id": "A1",
+   "assertion_text": "Compound X inhibits enzyme Y in vitro.",
+   "subject_label": "compound-x",
+   "predicate_slug": "inhibits",
+   "object_or_value": "enzyme-y",
+   "unit": null,
+   "qualifiers": [
+    "in vitro"
+   ],
+   "polarity": "positive",
+   "status": "ok",
+   "source_id": "demo-paper-1",
+   "base_uri": "https://example.org/nanopub/",
+   "assertion": [
+    {
+     "subject": "https://example.org/entity/compound-x",
+     "predicate": "https://example.org/rel/inhibits",
+     "object": "https://example.org/entity/enzyme-y",
+     "object_type": "uri"
+    }
+   ],
+   "provenance": {
+    "derived_from": "https://example.org/paper/demo-1",
+    "evidence_quote": "Compound X inhibited enzyme Y in vitro.",
+    "evidence_type": "direct",
+    "source_locator": "p.5, Results para 1",
+    "method": "manual extraction (fictional sample)"
+   },
+   "pubinfo": {
+    "creator": "https://orcid.org/0000-0000-0000-0000",
+    "created": "2026-12-19T10:00:00+08:00",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "title": "Compound X inhibits enzyme Y in vitro."
+   },
+   "confidence": {
+    "level": "medium",
+    "basis": "direct quote at p.5, Results para 1; qualifiers retained: in vitro"
+   },
+   "source_metadata": {
+    "title": "Fictional demo paper (sample assertions, not real literature)",
+    "authors": [
+     "Demo Author"
+    ],
+    "year": 2026,
+    "version": "published",
+    "doi_or_id": "demo-paper-1"
+   }
+  },
+  {
+   "assertion_id": "A2",
+   "assertion_text": "Compound X has an IC50 of 42 nM against enzyme Y in vitro.",
+   "subject_label": "compound-x",
+   "predicate_slug": "ic50-nm",
+   "object_or_value": "42",
+   "unit": "nM",
+   "qualifiers": [
+    "in vitro",
+    "single assay"
+   ],
+   "polarity": "positive",
+   "status": "ok",
+   "source_id": "demo-paper-1",
+   "base_uri": "https://example.org/nanopub/",
+   "assertion": [
+    {
+     "subject": "https://example.org/entity/compound-x",
+     "predicate": "https://example.org/rel/ic50-nm",
+     "object": "42",
+     "object_type": "literal",
+     "datatype": "http://www.w3.org/2001/XMLSchema#decimal"
+    }
+   ],
+   "provenance": {
+    "derived_from": "https://example.org/paper/demo-1",
+    "evidence_quote": "The IC50 of compound X against enzyme Y was 42 nM in vitro.",
+    "evidence_type": "direct",
+    "source_locator": "p.5, Table 2",
+    "method": "manual extraction (fictional sample)"
+   },
+   "pubinfo": {
+    "creator": "https://orcid.org/0000-0000-0000-0000",
+    "created": "2026-12-19T10:00:00+08:00",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "title": "Compound X has an IC50 of 42 nM against enzyme Y in vitro."
+   },
+   "confidence": {
+    "level": "medium",
+    "basis": "direct quote at p.5, Table 2; qualifiers retained: in vitro, single assay"
+   },
+   "source_metadata": {
+    "title": "Fictional demo paper (sample assertions, not real literature)",
+    "authors": [
+     "Demo Author"
+    ],
+    "year": 2026,
+    "version": "published",
+    "doi_or_id": "demo-paper-1"
+   }
+  },
+  {
+   "assertion_id": "A3",
+   "assertion_text": "Gene A is associated with disease B in the studied cohort.",
+   "subject_label": "gene-a",
+   "predicate_slug": "associated-with",
+   "object_or_value": "disease-b",
+   "unit": null,
+   "qualifiers": [
+    "single cohort"
+   ],
+   "polarity": "positive",
+   "status": "ok",
+   "source_id": "demo-paper-1",
+   "base_uri": "https://example.org/nanopub/",
+   "assertion": [
+    {
+     "subject": "https://example.org/entity/gene-a",
+     "predicate": "https://example.org/rel/associated-with",
+     "object": "https://example.org/entity/disease-b",
+     "object_type": "uri"
+    }
+   ],
+   "provenance": {
+    "derived_from": "https://example.org/paper/demo-1",
+    "evidence_quote": "Gene A was associated with disease B in the cohort.",
+    "evidence_type": "direct",
+    "source_locator": "p.3, Results para 2",
+    "method": "manual extraction (fictional sample)"
+   },
+   "pubinfo": {
+    "creator": "https://orcid.org/0000-0000-0000-0000",
+    "created": "2026-12-19T10:00:00+08:00",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "title": "Gene A is associated with disease B in the studied cohort."
+   },
+   "confidence": {
+    "level": "medium",
+    "basis": "direct quote at p.3, Results para 2; qualifiers retained: single cohort"
+   },
+   "source_metadata": {
+    "title": "Fictional demo paper (sample assertions, not real literature)",
+    "authors": [
+     "Demo Author"
+    ],
+    "year": 2026,
+    "version": "published",
+    "doi_or_id": "demo-paper-1"
+   }
+  },
+  {
+   "assertion_id": "A4",
+   "assertion_text": "Gene A does not predict outcome C in adults.",
+   "subject_label": "gene-a",
+   "predicate_slug": "predicts",
+   "object_or_value": "outcome-c",
+   "unit": null,
+   "qualifiers": [
+    "adults"
+   ],
+   "polarity": "negative",
+   "status": "ok",
+   "source_id": "demo-paper-1",
+   "base_uri": "https://example.org/nanopub/",
+   "assertion": [
+    {
+     "subject": "https://example.org/entity/gene-a",
+     "predicate": "https://example.org/rel/predicts",
+     "object": "https://example.org/entity/outcome-c",
+     "object_type": "uri"
+    }
+   ],
+   "provenance": {
+    "derived_from": "https://example.org/paper/demo-1",
+    "evidence_quote": "Gene A did not predict outcome C in adults.",
+    "evidence_type": "direct",
+    "source_locator": "p.6, Results para 3",
+    "method": "manual extraction (fictional sample)"
+   },
+   "pubinfo": {
+    "creator": "https://orcid.org/0000-0000-0000-0000",
+    "created": "2026-12-19T10:00:00+08:00",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "title": "Gene A does not predict outcome C in adults."
+   },
+   "confidence": {
+    "level": "medium",
+    "basis": "direct quote at p.6, Results para 3; qualifiers retained: adults"
+   },
+   "source_metadata": {
+    "title": "Fictional demo paper (sample assertions, not real literature)",
+    "authors": [
+     "Demo Author"
+    ],
+    "year": 2026,
+    "version": "published",
+    "doi_or_id": "demo-paper-1"
+   }
+  },
+  {
+   "assertion_id": "A5",
+   "assertion_text": "No association was found between marker M and relapse.",
+   "subject_label": "marker-m",
+   "predicate_slug": "no-association-found",
+   "object_or_value": "relapse",
+   "unit": null,
+   "qualifiers": [
+    "follow-up 12 months"
+   ],
+   "polarity": "negative",
+   "status": "ok",
+   "source_id": "demo-paper-1",
+   "base_uri": "https://example.org/nanopub/",
+   "assertion": [
+    {
+     "subject": "https://example.org/entity/marker-m",
+     "predicate": "https://example.org/rel/no-association-found",
+     "object": "https://example.org/entity/relapse",
+     "object_type": "uri"
+    }
+   ],
+   "provenance": {
+    "derived_from": "https://example.org/paper/demo-1",
+    "evidence_quote": "No association was found between marker M and relapse.",
+    "evidence_type": "direct",
+    "source_locator": "p.7, Table 3",
+    "method": "manual extraction (fictional sample)"
+   },
+   "pubinfo": {
+    "creator": "https://orcid.org/0000-0000-0000-0000",
+    "created": "2026-12-19T10:00:00+08:00",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "title": "No association was found between marker M and relapse."
+   },
+   "confidence": {
+    "level": "medium",
+    "basis": "direct quote at p.7, Table 3; qualifiers retained: follow-up 12 months"
+   },
+   "source_metadata": {
+    "title": "Fictional demo paper (sample assertions, not real literature)",
+    "authors": [
+     "Demo Author"
+    ],
+    "year": 2026,
+    "version": "published",
+    "doi_or_id": "demo-paper-1"
+   }
+  },
+  {
+   "assertion_id": "A6",
+   "assertion_text": "The study did not report adverse events for drug D.",
+   "subject_label": "drug-d",
+   "predicate_slug": "associated-with",
+   "object_or_value": "adverse-events",
+   "unit": null,
+   "qualifiers": [
+    "not reported in paper"
+   ],
+   "polarity": "no_evidence",
+   "status": "evidence_missing",
+   "source_id": "demo-paper-1",
+   "base_uri": "https://example.org/nanopub/",
+   "assertion": [
+    {
+     "subject": "https://example.org/entity/drug-d",
+     "predicate": "https://example.org/rel/associated-with",
+     "object": "https://example.org/entity/adverse-events",
+     "object_type": "uri"
+    }
+   ],
+   "provenance": {
+    "derived_from": "https://example.org/paper/demo-1",
+    "evidence_quote": "Adverse events were not reported for drug D.",
+    "evidence_type": "direct",
+    "source_locator": "p.8, Discussion para 1",
+    "method": "manual extraction (fictional sample)"
+   },
+   "pubinfo": {
+    "creator": "https://orcid.org/0000-0000-0000-0000",
+    "created": "2026-12-19T10:00:00+08:00",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "title": "The study did not report adverse events for drug D."
+   },
+   "confidence": {
+    "level": "low",
+    "basis": "direct quote at p.8, Discussion para 1; qualifiers retained: not reported in paper"
+   },
+   "source_metadata": {
+    "title": "Fictional demo paper (sample assertions, not real literature)",
+    "authors": [
+     "Demo Author"
+    ],
+    "year": 2026,
+    "version": "published",
+    "doi_or_id": "demo-paper-1"
+   }
+  },
+  {
+   "assertion_id": "A7",
+   "assertion_text": "Protein P binds to receptor R with Kd 3.1 nM.",
+   "subject_label": "protein-p",
+   "predicate_slug": "binds-to",
+   "object_or_value": "receptor-r",
+   "unit": null,
+   "qualifiers": [
+    "surface plasmon resonance"
+   ],
+   "polarity": "positive",
+   "status": "ok",
+   "source_id": "demo-paper-1",
+   "base_uri": "https://example.org/nanopub/",
+   "assertion": [
+    {
+     "subject": "https://example.org/entity/protein-p",
+     "predicate": "https://example.org/rel/binds-to",
+     "object": "https://example.org/entity/receptor-r",
+     "object_type": "uri"
+    }
+   ],
+   "provenance": {
+    "derived_from": "https://example.org/paper/demo-1",
+    "evidence_quote": "Protein P bound receptor R with a Kd of 3.1 nM.",
+    "evidence_type": "direct",
+    "source_locator": "p.4, Fig. 2",
+    "method": "manual extraction (fictional sample)"
+   },
+   "pubinfo": {
+    "creator": "https://orcid.org/0000-0000-0000-0000",
+    "created": "2026-12-19T10:00:00+08:00",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "title": "Protein P binds to receptor R with Kd 3.1 nM."
+   },
+   "confidence": {
+    "level": "medium",
+    "basis": "direct quote at p.4, Fig. 2; qualifiers retained: surface plasmon resonance"
+   },
+   "source_metadata": {
+    "title": "Fictional demo paper (sample assertions, not real literature)",
+    "authors": [
+     "Demo Author"
+    ],
+    "year": 2026,
+    "version": "published",
+    "doi_or_id": "demo-paper-1"
+   }
+  },
+  {
+   "assertion_id": "A8",
+   "assertion_text": "Treatment T increases survival by 18 percent versus control.",
+   "subject_label": "treatment-t",
+   "predicate_slug": "increases",
+   "object_or_value": "survival",
+   "unit": null,
+   "qualifiers": [
+    "versus control",
+    "mouse model"
+   ],
+   "polarity": "positive",
+   "status": "ok",
+   "source_id": "demo-paper-1",
+   "base_uri": "https://example.org/nanopub/",
+   "assertion": [
+    {
+     "subject": "https://example.org/entity/treatment-t",
+     "predicate": "https://example.org/rel/increases",
+     "object": "https://example.org/entity/survival",
+     "object_type": "uri"
+    }
+   ],
+   "provenance": {
+    "derived_from": "https://example.org/paper/demo-1",
+    "evidence_quote": "Treatment T increased survival by 18 percent versus control in mice.",
+    "evidence_type": "direct",
+    "source_locator": "p.9, Results para 1",
+    "method": "manual extraction (fictional sample)"
+   },
+   "pubinfo": {
+    "creator": "https://orcid.org/0000-0000-0000-0000",
+    "created": "2026-12-19T10:00:00+08:00",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "title": "Treatment T increases survival by 18 percent versus control."
+   },
+   "confidence": {
+    "level": "medium",
+    "basis": "direct quote at p.9, Results para 1; qualifiers retained: versus control, mouse model"
+   },
+   "source_metadata": {
+    "title": "Fictional demo paper (sample assertions, not real literature)",
+    "authors": [
+     "Demo Author"
+    ],
+    "year": 2026,
+    "version": "published",
+    "doi_or_id": "demo-paper-1"
+   }
+  },
+  {
+   "assertion_id": "A9",
+   "assertion_text": "Knockdown of gene G decreases cell viability in cell line L.",
+   "subject_label": "gene-g",
+   "predicate_slug": "decreases",
+   "object_or_value": "cell-viability",
+   "unit": null,
+   "qualifiers": [
+    "cell line L",
+    "in vitro"
+   ],
+   "polarity": "positive",
+   "status": "ok",
+   "source_id": "demo-paper-1",
+   "base_uri": "https://example.org/nanopub/",
+   "assertion": [
+    {
+     "subject": "https://example.org/entity/gene-g",
+     "predicate": "https://example.org/rel/decreases",
+     "object": "https://example.org/entity/cell-viability",
+     "object_type": "uri"
+    }
+   ],
+   "provenance": {
+    "derived_from": "https://example.org/paper/demo-1",
+    "evidence_quote": "Knockdown of gene G decreased viability in cell line L.",
+    "evidence_type": "direct",
+    "source_locator": "p.4, Results para 4",
+    "method": "manual extraction (fictional sample)"
+   },
+   "pubinfo": {
+    "creator": "https://orcid.org/0000-0000-0000-0000",
+    "created": "2026-12-19T10:00:00+08:00",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "title": "Knockdown of gene G decreases cell viability in cell line L."
+   },
+   "confidence": {
+    "level": "medium",
+    "basis": "direct quote at p.4, Results para 4; qualifiers retained: cell line L, in vitro"
+   },
+   "source_metadata": {
+    "title": "Fictional demo paper (sample assertions, not real literature)",
+    "authors": [
+     "Demo Author"
+    ],
+    "year": 2026,
+    "version": "published",
+    "doi_or_id": "demo-paper-1"
+   }
+  },
+  {
+   "assertion_id": "A10",
+   "assertion_text": "Variant V is correlated with biomarker level (r = 0.62).",
+   "subject_label": "variant-v",
+   "predicate_slug": "correlated-with",
+   "object_or_value": "biomarker-level",
+   "unit": null,
+   "qualifiers": [
+    "n = 120"
+   ],
+   "polarity": "positive",
+   "status": "ok",
+   "source_id": "demo-paper-1",
+   "base_uri": "https://example.org/nanopub/",
+   "assertion": [
+    {
+     "subject": "https://example.org/entity/variant-v",
+     "predicate": "https://example.org/rel/correlated-with",
+     "object": "https://example.org/entity/biomarker-level",
+     "object_type": "uri"
+    }
+   ],
+   "provenance": {
+    "derived_from": "https://example.org/paper/demo-1",
+    "evidence_quote": "Variant V correlated with biomarker level (r = 0.62, n = 120).",
+    "evidence_type": "direct",
+    "source_locator": "p.5, Table 4",
+    "method": "manual extraction (fictional sample)"
+   },
+   "pubinfo": {
+    "creator": "https://orcid.org/0000-0000-0000-0000",
+    "created": "2026-12-19T10:00:00+08:00",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "title": "Variant V is correlated with biomarker level (r = 0.62)."
+   },
+   "confidence": {
+    "level": "high",
+    "basis": "direct quote at p.5, Table 4; qualifiers retained: n = 120"
+   },
+   "source_metadata": {
+    "title": "Fictional demo paper (sample assertions, not real literature)",
+    "authors": [
+     "Demo Author"
+    ],
+    "year": 2026,
+    "version": "published",
+    "doi_or_id": "demo-paper-1"
+   }
+  },
+  {
+   "assertion_id": "A11",
+   "assertion_text": "Drug D treats condition C in the trial population.",
+   "subject_label": "drug-d",
+   "predicate_slug": "treats",
+   "object_or_value": "condition-c",
+   "unit": null,
+   "qualifiers": [
+    "trial population",
+    "phase II"
+   ],
+   "polarity": "positive",
+   "status": "ok",
+   "source_id": "demo-paper-1",
+   "base_uri": "https://example.org/nanopub/",
+   "assertion": [
+    {
+     "subject": "https://example.org/entity/drug-d",
+     "predicate": "https://example.org/rel/treats",
+     "object": "https://example.org/entity/condition-c",
+     "object_type": "uri"
+    }
+   ],
+   "provenance": {
+    "derived_from": "https://example.org/paper/demo-1",
+    "evidence_quote": "Drug D treated condition C in the phase II trial population.",
+    "evidence_type": "direct",
+    "source_locator": "p.10, Abstract",
+    "method": "manual extraction (fictional sample)"
+   },
+   "pubinfo": {
+    "creator": "https://orcid.org/0000-0000-0000-0000",
+    "created": "2026-12-19T10:00:00+08:00",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "title": "Drug D treats condition C in the trial population."
+   },
+   "confidence": {
+    "level": "medium",
+    "basis": "direct quote at p.10, Abstract; qualifiers retained: trial population, phase II"
+   },
+   "source_metadata": {
+    "title": "Fictional demo paper (sample assertions, not real literature)",
+    "authors": [
+     "Demo Author"
+    ],
+    "year": 2026,
+    "version": "published",
+    "doi_or_id": "demo-paper-1"
+   }
+  },
+  {
+   "assertion_id": "A12",
+   "assertion_text": "Vaccine V prevents infection I in children under 5.",
+   "subject_label": "vaccine-v",
+   "predicate_slug": "prevents",
+   "object_or_value": "infection-i",
+   "unit": null,
+   "qualifiers": [
+    "children under 5"
+   ],
+   "polarity": "positive",
+   "status": "ok",
+   "source_id": "demo-paper-1",
+   "base_uri": "https://example.org/nanopub/",
+   "assertion": [
+    {
+     "subject": "https://example.org/entity/vaccine-v",
+     "predicate": "https://example.org/rel/prevents",
+     "object": "https://example.org/entity/infection-i",
+     "object_type": "uri"
+    }
+   ],
+   "provenance": {
+    "derived_from": "https://example.org/paper/demo-1",
+    "evidence_quote": "Vaccine V prevented infection I in children under 5.",
+    "evidence_type": "direct",
+    "source_locator": "p.2, Results para 1",
+    "method": "manual extraction (fictional sample)"
+   },
+   "pubinfo": {
+    "creator": "https://orcid.org/0000-0000-0000-0000",
+    "created": "2026-12-19T10:00:00+08:00",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "title": "Vaccine V prevents infection I in children under 5."
+   },
+   "confidence": {
+    "level": "medium",
+    "basis": "direct quote at p.2, Results para 1; qualifiers retained: children under 5"
+   },
+   "source_metadata": {
+    "title": "Fictional demo paper (sample assertions, not real literature)",
+    "authors": [
+     "Demo Author"
+    ],
+    "year": 2026,
+    "version": "published",
+    "doi_or_id": "demo-paper-1"
+   }
+  },
+  {
+   "assertion_id": "A13",
+   "assertion_text": "Assay S diagnoses disease B with sensitivity 0.91.",
+   "subject_label": "assay-s",
+   "predicate_slug": "diagnoses",
+   "object_or_value": "disease-b",
+   "unit": null,
+   "qualifiers": [
+    "validation set"
+   ],
+   "polarity": "positive",
+   "status": "ok",
+   "source_id": "demo-paper-1",
+   "base_uri": "https://example.org/nanopub/",
+   "assertion": [
+    {
+     "subject": "https://example.org/entity/assay-s",
+     "predicate": "https://example.org/rel/diagnoses",
+     "object": "https://example.org/entity/disease-b",
+     "object_type": "uri"
+    }
+   ],
+   "provenance": {
+    "derived_from": "https://example.org/paper/demo-1",
+    "evidence_quote": "Assay S diagnosed disease B with sensitivity 0.91 in the validation set.",
+    "evidence_type": "direct",
+    "source_locator": "p.6, Table 5",
+    "method": "manual extraction (fictional sample)"
+   },
+   "pubinfo": {
+    "creator": "https://orcid.org/0000-0000-0000-0000",
+    "created": "2026-12-19T10:00:00+08:00",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "title": "Assay S diagnoses disease B with sensitivity 0.91."
+   },
+   "confidence": {
+    "level": "high",
+    "basis": "direct quote at p.6, Table 5; qualifiers retained: validation set"
+   },
+   "source_metadata": {
+    "title": "Fictional demo paper (sample assertions, not real literature)",
+    "authors": [
+     "Demo Author"
+    ],
+    "year": 2026,
+    "version": "published",
+    "doi_or_id": "demo-paper-1"
+   }
+  },
+  {
+   "assertion_id": "A14",
+   "assertion_text": "Protein P is expressed in liver tissue.",
+   "subject_label": "protein-p",
+   "predicate_slug": "expressed-in",
+   "object_or_value": "liver-tissue",
+   "unit": null,
+   "qualifiers": [
+    "adult tissue panel"
+   ],
+   "polarity": "positive",
+   "status": "ok",
+   "source_id": "demo-paper-1",
+   "base_uri": "https://example.org/nanopub/",
+   "assertion": [
+    {
+     "subject": "https://example.org/entity/protein-p",
+     "predicate": "https://example.org/rel/expressed-in",
+     "object": "https://example.org/entity/liver-tissue",
+     "object_type": "uri"
+    }
+   ],
+   "provenance": {
+    "derived_from": "https://example.org/paper/demo-1",
+    "evidence_quote": "Protein P was expressed in liver tissue.",
+    "evidence_type": "direct",
+    "source_locator": "p.3, Fig. 1",
+    "method": "manual extraction (fictional sample)"
+   },
+   "pubinfo": {
+    "creator": "https://orcid.org/0000-0000-0000-0000",
+    "created": "2026-12-19T10:00:00+08:00",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "title": "Protein P is expressed in liver tissue."
+   },
+   "confidence": {
+    "level": "medium",
+    "basis": "direct quote at p.3, Fig. 1; qualifiers retained: adult tissue panel"
+   },
+   "source_metadata": {
+    "title": "Fictional demo paper (sample assertions, not real literature)",
+    "authors": [
+     "Demo Author"
+    ],
+    "year": 2026,
+    "version": "published",
+    "doi_or_id": "demo-paper-1"
+   }
+  },
+  {
+   "assertion_id": "A15",
+   "assertion_text": "Subunit U is part of complex K.",
+   "subject_label": "subunit-u",
+   "predicate_slug": "part-of",
+   "object_or_value": "complex-k",
+   "unit": null,
+   "qualifiers": [
+    "cryo-EM structure"
+   ],
+   "polarity": "positive",
+   "status": "ok",
+   "source_id": "demo-paper-1",
+   "base_uri": "https://example.org/nanopub/",
+   "assertion": [
+    {
+     "subject": "https://example.org/entity/subunit-u",
+     "predicate": "https://example.org/rel/part-of",
+     "object": "https://example.org/entity/complex-k",
+     "object_type": "uri"
+    }
+   ],
+   "provenance": {
+    "derived_from": "https://example.org/paper/demo-1",
+    "evidence_quote": "Subunit U is part of complex K in the cryo-EM structure.",
+    "evidence_type": "direct",
+    "source_locator": "p.4, Results para 2",
+    "method": "manual extraction (fictional sample)"
+   },
+   "pubinfo": {
+    "creator": "https://orcid.org/0000-0000-0000-0000",
+    "created": "2026-12-19T10:00:00+08:00",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "title": "Subunit U is part of complex K."
+   },
+   "confidence": {
+    "level": "medium",
+    "basis": "direct quote at p.4, Results para 2; qualifiers retained: cryo-EM structure"
+   },
+   "source_metadata": {
+    "title": "Fictional demo paper (sample assertions, not real literature)",
+    "authors": [
+     "Demo Author"
+    ],
+    "year": 2026,
+    "version": "published",
+    "doi_or_id": "demo-paper-1"
+   }
+  },
+  {
+   "assertion_id": "A16",
+   "assertion_text": "Exposure E causes phenotype F in zebrafish embryos.",
+   "subject_label": "exposure-e",
+   "predicate_slug": "causes",
+   "object_or_value": "phenotype-f",
+   "unit": null,
+   "qualifiers": [
+    "zebrafish embryos",
+    "dose 10 uM"
+   ],
+   "polarity": "positive",
+   "status": "ok",
+   "source_id": "demo-paper-1",
+   "base_uri": "https://example.org/nanopub/",
+   "assertion": [
+    {
+     "subject": "https://example.org/entity/exposure-e",
+     "predicate": "https://example.org/rel/causes",
+     "object": "https://example.org/entity/phenotype-f",
+     "object_type": "uri"
+    }
+   ],
+   "provenance": {
+    "derived_from": "https://example.org/paper/demo-1",
+    "evidence_quote": "Exposure E at 10 uM caused phenotype F in zebrafish embryos.",
+    "evidence_type": "direct",
+    "source_locator": "p.7, Results para 2",
+    "method": "manual extraction (fictional sample)"
+   },
+   "pubinfo": {
+    "creator": "https://orcid.org/0000-0000-0000-0000",
+    "created": "2026-12-19T10:00:00+08:00",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "title": "Exposure E causes phenotype F in zebrafish embryos."
+   },
+   "confidence": {
+    "level": "medium",
+    "basis": "direct quote at p.7, Results para 2; qualifiers retained: zebrafish embryos, dose 10 uM"
+   },
+   "source_metadata": {
+    "title": "Fictional demo paper (sample assertions, not real literature)",
+    "authors": [
+     "Demo Author"
+    ],
+    "year": 2026,
+    "version": "published",
+    "doi_or_id": "demo-paper-1"
+   }
+  },
+  {
+   "assertion_id": "A17",
+   "assertion_text": "Factor F activates pathway W in stimulated cells.",
+   "subject_label": "factor-f",
+   "predicate_slug": "activates",
+   "object_or_value": "pathway-w",
+   "unit": null,
+   "qualifiers": [
+    "stimulated cells only"
+   ],
+   "polarity": "positive",
+   "status": "ok",
+   "source_id": "demo-paper-1",
+   "base_uri": "https://example.org/nanopub/",
+   "assertion": [
+    {
+     "subject": "https://example.org/entity/factor-f",
+     "predicate": "https://example.org/rel/activates",
+     "object": "https://example.org/entity/pathway-w",
+     "object_type": "uri"
+    }
+   ],
+   "provenance": {
+    "derived_from": "https://example.org/paper/demo-1",
+    "evidence_quote": "Factor F activated pathway W in stimulated cells.",
+    "evidence_type": "direct",
+    "source_locator": "p.5, Results para 5",
+    "method": "manual extraction (fictional sample)"
+   },
+   "pubinfo": {
+    "creator": "https://orcid.org/0000-0000-0000-0000",
+    "created": "2026-12-19T10:00:00+08:00",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "title": "Factor F activates pathway W in stimulated cells."
+   },
+   "confidence": {
+    "level": "medium",
+    "basis": "direct quote at p.5, Results para 5; qualifiers retained: stimulated cells only"
+   },
+   "source_metadata": {
+    "title": "Fictional demo paper (sample assertions, not real literature)",
+    "authors": [
+     "Demo Author"
+    ],
+    "year": 2026,
+    "version": "published",
+    "doi_or_id": "demo-paper-1"
+   }
+  },
+  {
+   "assertion_id": "A18",
+   "assertion_text": "The effect size for intervention I was 0.35 (95% CI 0.12 to 0.58).",
+   "subject_label": "intervention-i",
+   "predicate_slug": "effect-size",
+   "object_or_value": "0.35",
+   "unit": null,
+   "qualifiers": [
+    "95% CI 0.12 to 0.58"
+   ],
+   "polarity": "positive",
+   "status": "ok",
+   "source_id": "demo-paper-1",
+   "base_uri": "https://example.org/nanopub/",
+   "assertion": [
+    {
+     "subject": "https://example.org/entity/intervention-i",
+     "predicate": "https://example.org/rel/effect-size",
+     "object": "0.35",
+     "object_type": "literal",
+     "datatype": "http://www.w3.org/2001/XMLSchema#decimal"
+    }
+   ],
+   "provenance": {
+    "derived_from": "https://example.org/paper/demo-1",
+    "evidence_quote": "The effect size was 0.35 (95% CI 0.12 to 0.58).",
+    "evidence_type": "direct",
+    "source_locator": "p.8, Table 6",
+    "method": "manual extraction (fictional sample)"
+   },
+   "pubinfo": {
+    "creator": "https://orcid.org/0000-0000-0000-0000",
+    "created": "2026-12-19T10:00:00+08:00",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "title": "The effect size for intervention I was 0.35 (95% CI 0.12 to 0.58)."
+   },
+   "confidence": {
+    "level": "high",
+    "basis": "direct quote at p.8, Table 6; qualifiers retained: 95% CI 0.12 to 0.58"
+   },
+   "source_metadata": {
+    "title": "Fictional demo paper (sample assertions, not real literature)",
+    "authors": [
+     "Demo Author"
+    ],
+    "year": 2026,
+    "version": "published",
+    "doi_or_id": "demo-paper-1"
+   }
+  },
+  {
+   "assertion_id": "A19",
+   "assertion_text": "Marker M may interact with protein P, based on co-precipitation.",
+   "subject_label": "marker-m",
+   "predicate_slug": "interacts-with",
+   "object_or_value": "protein-p",
+   "unit": null,
+   "qualifiers": [
+    "co-precipitation",
+    "preliminary"
+   ],
+   "polarity": "positive",
+   "status": "ok",
+   "source_id": "demo-paper-1",
+   "base_uri": "https://example.org/nanopub/",
+   "assertion": [
+    {
+     "subject": "https://example.org/entity/marker-m",
+     "predicate": "https://example.org/rel/interacts-with",
+     "object": "https://example.org/entity/protein-p",
+     "object_type": "uri"
+    }
+   ],
+   "provenance": {
+    "derived_from": "https://example.org/paper/demo-1",
+    "evidence_quote": "Marker M co-precipitated with protein P, suggesting interaction.",
+    "evidence_type": "indirect",
+    "source_locator": "p.9, Discussion para 2",
+    "method": "manual extraction (fictional sample)"
+   },
+   "pubinfo": {
+    "creator": "https://orcid.org/0000-0000-0000-0000",
+    "created": "2026-12-19T10:00:00+08:00",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "title": "Marker M may interact with protein P, based on co-precipitation."
+   },
+   "confidence": {
+    "level": "medium",
+    "basis": "indirect quote at p.9, Discussion para 2; qualifiers retained: co-precipitation, preliminary"
+   },
+   "source_metadata": {
+    "title": "Fictional demo paper (sample assertions, not real literature)",
+    "authors": [
+     "Demo Author"
+    ],
+    "year": 2026,
+    "version": "published",
+    "doi_or_id": "demo-paper-1"
+   }
+  },
+  {
+   "assertion_id": "A20",
+   "assertion_text": "Earlier work reporting benefit of drug D is contradicted by this trial.",
+   "subject_label": "drug-d",
+   "predicate_slug": "contradicts",
+   "object_or_value": "earlier-benefit-claim",
+   "unit": null,
+   "qualifiers": [
+    "this trial vs earlier work"
+   ],
+   "polarity": "positive",
+   "status": "ok",
+   "source_id": "demo-paper-1",
+   "base_uri": "https://example.org/nanopub/",
+   "assertion": [
+    {
+     "subject": "https://example.org/entity/drug-d",
+     "predicate": "https://example.org/rel/contradicts",
+     "object": "https://example.org/entity/earlier-benefit-claim",
+     "object_type": "uri"
+    }
+   ],
+   "provenance": {
+    "derived_from": "https://example.org/paper/demo-1",
+    "evidence_quote": "This trial contradicts earlier reports of benefit for drug D.",
+    "evidence_type": "direct",
+    "source_locator": "p.11, Discussion para 3",
+    "method": "manual extraction (fictional sample)"
+   },
+   "pubinfo": {
+    "creator": "https://orcid.org/0000-0000-0000-0000",
+    "created": "2026-12-19T10:00:00+08:00",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "title": "Earlier work reporting benefit of drug D is contradicted by this trial."
+   },
+   "confidence": {
+    "level": "medium",
+    "basis": "direct quote at p.11, Discussion para 3; qualifiers retained: this trial vs earlier work"
+   },
+   "source_metadata": {
+    "title": "Fictional demo paper (sample assertions, not real literature)",
+    "authors": [
+     "Demo Author"
+    ],
+    "year": 2026,
+    "version": "published",
+    "doi_or_id": "demo-paper-1"
+   }
+  }
+ ]
+}

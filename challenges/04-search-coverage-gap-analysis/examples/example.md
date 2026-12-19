@@ -19,3 +19,4 @@ python3 scripts/coverage_gap.py --self-test
 
 正式任务中把 input.json 换成真实材料，并按 SKILL.md 的质量门逐项核对后再交付。
 - v3 字段演示：input.json 另含 reference_graph 边与 iterations 两轮导入记录；实跑对账等式全成立，两轮累计覆盖率 0.3333→0.6667，与补检复算一致。自造数据，仅演示接口。
+- v4 字段演示：参考记录带字段级 evidence_anchor{file,field,record_id,value}、reference_set.version 冻结版本；输出含 hit_matrix 逐条矩阵、coverage_excluding_fuzzy、denominator_fingerprint、supplementary_marginal_benefit。自造数据，仅演示接口。

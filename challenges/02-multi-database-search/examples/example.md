@@ -18,3 +18,5 @@ python3 scripts/dedup_sources.py --self-test
 P1 与 W1 规范化 DOI 相同合并，sources=[PubMed, WoS]；E2 为 Embase 独有；矩阵 PubMed×WoS=1。
 
 正式任务中把 input.json 换成真实材料，并按 SKILL.md 的质量门逐项核对后再交付。
+
+输出还含：`field_provenance`（每条合并记录关键字段出处）、`field_completeness_by_source`（逐库关键字段完整率）、`incomplete_records`（缺题名/缺 DOI 清单）、`fuzzy_merges`（模糊合并分数，0.92–0.97 须抽查）、`within_source_duplicate_clusters`、`arithmetic_check`（算术闭合三项须为真）。正式任务另按 SKILL.md 交付逐库检索式台账与去重台账。
