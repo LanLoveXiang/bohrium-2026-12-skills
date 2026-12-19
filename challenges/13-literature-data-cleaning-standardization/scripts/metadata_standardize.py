@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""文献元数据标准化：DOI/作者/期刊/年份规范化 + 异常标记 + 原始值对照。
+"""文献抽取数据清洗：指标/物质/条件身份、数值解析、单位换算、重复抽取与冲突判定 + 书目元数据规范化。
 标准库 only，不联网，不删除任何记录。输入 {"records":[{authors,title,journal,year,doi,...}]}
 用法: python3 metadata_standardize.py input.json [-o cleaned.json] [--csv comparison.csv]
       python3 metadata_standardize.py --self-test
@@ -7,7 +7,7 @@
 import argparse, csv, io, json, re, sys
 from collections import defaultdict
 
-RULES_VERSION = "rules-v1"
+RULES_VERSION = "rules-v2"
 JOURNAL_MAP = {
     "j. biol. chem.": "Journal of Biological Chemistry",
     "proc. natl. acad. sci. usa": "Proceedings of the National Academy of Sciences",
@@ -136,6 +136,157 @@ def norm_title_key(t):
     return re.sub(r"[^a-z0-9一-鿿]+", " ", str(t or "").lower()).strip()
 
 
+# ===== 抽取数据值清洗（本题主体）：指标/物质/条件身份 + 数值解析 + 单位换算 =====
+MISSING_TOKENS = {"", "-", "--", "—", "n/a", "na", "nr", "not reported", "未报告", "无", "null", "none", "未知"}
+# unit -> (dimension, canonical_unit, factor_to_canonical, offset)  canonical = value*factor+offset
+UNIT_TABLE = {}
+def _u(dim, canon, table):
+    for unit,(f,o) in table.items(): UNIT_TABLE[unit]=(dim,canon,f,o)
+_u("length","m",{"m":(1,0),"km":(1e3,0),"cm":(1e-2,0),"mm":(1e-3,0),"µm":(1e-6,0),"um":(1e-6,0),"nm":(1e-9,0),"Å":(1e-10,0),"angstrom":(1e-10,0)})
+_u("mass","kg",{"kg":(1,0),"g":(1e-3,0),"mg":(1e-6,0),"µg":(1e-9,0),"ug":(1e-9,0),"ng":(1e-12,0),"t":(1e3,0)})
+_u("volume","L",{"L":(1,0),"l":(1,0),"mL":(1e-3,0),"ml":(1e-3,0),"µL":(1e-6,0),"uL":(1e-6,0),"m3":(1e3,0),"cm3":(1e-3,0)})
+_u("time","s",{"s":(1,0),"sec":(1,0),"min":(60,0),"h":(3600,0),"hr":(3600,0),"day":(86400,0),"days":(86400,0),"d":(86400,0)})
+_u("temperature","K",{"K":(1,0),"°C":(1,273.15),"℃":(1,273.15),"degC":(1,273.15),"°F":(5/9,255.3722222222222)})
+_u("pressure","Pa",{"Pa":(1,0),"kPa":(1e3,0),"MPa":(1e6,0),"GPa":(1e9,0),"bar":(1e5,0),"mbar":(100,0),"atm":(101325,0),"mmHg":(133.322,0),"torr":(133.322,0)})
+_u("energy","J",{"J":(1,0),"kJ":(1e3,0),"MJ":(1e6,0),"cal":(4.184,0),"kcal":(4184,0),"eV":(1.602176634e-19,0),"Wh":(3600,0),"kWh":(3.6e6,0)})
+_u("power","W",{"W":(1,0),"kW":(1e3,0),"mW":(1e-3,0),"MW":(1e6,0)})
+_u("area","m2",{"m2":(1,0),"cm2":(1e-4,0),"mm2":(1e-6,0),"nm2":(1e-18,0)})
+_u("density","kg/m3",{"kg/m3":(1,0),"g/cm3":(1000,0),"g/mL":(1000,0),"kg/L":(1000,0),"g/L":(1,0)})
+_u("mass_concentration","g/L",{"g/L":(1,0),"mg/L":(1e-3,0),"µg/L":(1e-6,0),"ug/L":(1e-6,0),"mg/mL":(1,0),"µg/mL":(1e-3,0),"ug/mL":(1e-3,0),"ng/mL":(1e-6,0),"g/mL":(1000,0),"ppm":(1e-3,0)})
+_u("molar_concentration","mol/L",{"mol/L":(1,0),"M":(1,0),"mmol/L":(1e-3,0),"mM":(1e-3,0),"µmol/L":(1e-6,0),"umol/L":(1e-6,0),"µM":(1e-6,0),"uM":(1e-6,0),"nM":(1e-9,0)})
+_u("speed","m/s",{"m/s":(1,0),"km/h":(1/3.6,0),"cm/s":(1e-2,0),"mm/s":(1e-3,0)})
+_u("fraction","fraction",{"%":(0.01,0),"percent":(0.01,0),"fraction":(1,0),"‰":(0.001,0)})
+_u("voltage","V",{"V":(1,0),"mV":(1e-3,0),"kV":(1e3,0)})
+_u("current","A",{"A":(1,0),"mA":(1e-3,0),"µA":(1e-6,0),"uA":(1e-6,0)})
+_u("frequency","Hz",{"Hz":(1,0),"kHz":(1e3,0),"MHz":(1e6,0),"GHz":(1e9,0)})
+_u("dimensionless","-",{"-":(1,0),"":(1,0),"dimensionless":(1,0),"无量纲":(1,0)})
+# g/L 同时是 density 与 mass_concentration：上表后注册覆盖为 mass_concentration，密度语境须用 target_unit/indicator 提示复核（见 rules）
+INDICATOR_SYNONYMS = {"temp":"temperature","temperature":"temperature","温度":"temperature","ph":"pH",
+  "ic50":"IC50","ec50":"EC50","yield":"yield","产率":"yield","conversion":"conversion","转化率":"conversion",
+  "selectivity":"selectivity","选择性":"selectivity","efficiency":"efficiency","效率":"efficiency"}
+def norm_unit_raw(raw):
+    if raw is None: return ""
+    s=str(raw).strip().replace("·","/").replace(" ","").replace("⁻¹","-1").replace("−","-")
+    s=re.sub(r"([A-Za-zµÅ°])\^-?1$",r"/\1",s)  # mgL^-1 类不处理，仅占位
+    s=s.replace("L-1","/L").replace("m-3","/m3").replace("m-2","/m2").replace("s-1","/s")
+    s=s.replace("μ","µ").replace("℃","°C")
+    return s
+def parse_value(raw):
+    """返回 dict(kind,value/low/high/uncertainty/qualifier, anomalies, changes)。缺失保持 None，不编造。"""
+    if raw is None or (isinstance(raw,str) and raw.strip().lower() in MISSING_TOKENS):
+        return {"kind":"missing","value":None},["value_missing"],[]
+    if isinstance(raw,(int,float)):
+        return {"kind":"point","value":float(raw)},[],[]
+    s=str(raw).strip(); anomalies=[]; changes=[]
+    qualifier=None
+    m=re.match(r"^(<=|>=|<|>|≤|≥|~|≈)\s*(.+)$",s)
+    if m: qualifier=m.group(1); s=m.group(2).strip(); anomalies.append("value_qualified")
+    unc=None
+    m=re.match(r"^(.+?)\s*(?:±|\+/-)\s*(.+)$",s)
+    if m: s,unc=m.group(1).strip(),m.group(2).strip(); anomalies.append("value_with_uncertainty")
+    m=re.match(r"^([\d.]+)\((\d+)\)$",s)
+    if m: anomalies.append("value_parenthetical_uncertainty"); unc=m.group(2); s=m.group(1)
+    # 区间：a–b / a-b / a to b（负数区间需空格或 en dash，避免误拆）
+    m=re.match(r"^(.+?)\s*(?:–|—|~|\bto\b)\s*(.+)$",s) or re.match(r"^([\d.,eE+]+)\s*-\s*([\d.,eE+]+)$",s)
+    def num(t):
+        t=t.strip().replace("×10^","e").replace("x10^","e").replace("×10","e").replace(" ","")
+        if re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d+)?",t):
+            anomalies.append("numeric_comma_ambiguous")  # 1,234 千分位 vs 小数逗号
+            return float(t.replace(",",""))
+        if re.fullmatch(r"\d+,\d{1,2}",t):
+            changes.append("decimal_comma_to_point"); return float(t.replace(",","."))
+        return float(t)
+    try:
+        if m and unc is None:
+            lo,hi=num(m.group(1)),num(m.group(2))
+            if lo>hi: anomalies.append("range_inverted")
+            return {"kind":"range","low":lo,"high":hi,"qualifier":qualifier},anomalies,changes+["range_parsed"]
+        v=num(s)
+        out={"kind":"point","value":v,"qualifier":qualifier}
+        if unc is not None:
+            try: out["uncertainty"]=num(unc)
+            except ValueError: out["uncertainty_raw"]=unc
+        return out,anomalies,changes
+    except (ValueError,TypeError):
+        return {"kind":"unparseable","value":None,"raw":str(raw)},anomalies+["value_unparseable"],changes
+def sig_figs(raw):
+    s=re.sub(r"[^0-9]","",str(raw).split("e")[0].split("E")[0]).lstrip("0")
+    return max(len(s.rstrip("0")) if "." not in str(raw) else len(s),1)
+def convert_value(parsed, unit_raw, target_unit=None):
+    """返回 (standardized dict, anomalies, changes, formula)。未知单位不换算、隔离待确认。"""
+    u=norm_unit_raw(unit_raw)
+    if parsed["kind"] in ("missing","unparseable"):
+        return {"value":None,"unit":u or None,"kind":parsed["kind"]},[],[],None
+    if u not in UNIT_TABLE:
+        return {**parsed,"unit":u,"converted":False},["unit_unknown"],[],None
+    dim,canon,factor,offset=UNIT_TABLE[u]
+    tgt=norm_unit_raw(target_unit) if target_unit else canon
+    if tgt not in UNIT_TABLE or UNIT_TABLE[tgt][0]!=dim:
+        return {**parsed,"unit":u,"converted":False},["target_unit_dimension_mismatch"],[],None
+    tf,to=UNIT_TABLE[tgt][2],UNIT_TABLE[tgt][3]
+    def conv(x): return (x*factor+offset-to)/tf
+    out={"kind":parsed["kind"],"unit":tgt,"dimension":dim,"converted":(u!=tgt)}
+    for k in ("value","low","high","uncertainty"):
+        if parsed.get(k) is not None:
+            # 不确定度只乘比例因子，不加偏移
+            out[k]=parsed[k]*factor/tf if k=="uncertainty" else conv(parsed[k])
+    if parsed.get("qualifier"): out["qualifier"]=parsed["qualifier"]
+    formula=f"{tgt} = ({u} × {factor:g} + {offset:g} - {to:g}) / {tf:g}" if u!=tgt else f"{tgt} = {u}（已是目标单位）"
+    return out,[],(["unit_converted"] if u!=tgt else []),formula
+def norm_term(raw, synonyms=None):
+    if raw is None: return None
+    s=" ".join(str(raw).strip().split())
+    table={**INDICATOR_SYNONYMS,**(synonyms or {})}
+    return table.get(s.lower(), table.get(s, s))
+def condition_key(rec):
+    cond=rec.get("condition") or rec.get("conditions") or {}
+    if isinstance(cond,dict):
+        items=sorted((str(k).strip().lower(),str(v).strip().lower()) for k,v in cond.items() if v not in (None,""))
+        return json.dumps(items,ensure_ascii=False)
+    return str(cond).strip().lower()
+def clean_data_records(records, synonym_map=None):
+    rows=[]; pending=[]
+    for i,rec in enumerate(records):
+        if not any(k in rec for k in ("value_raw","value","unit_raw","unit","indicator")):
+            continue
+        parsed,pa,pc=parse_value(rec.get("value_raw",rec.get("value")))
+        std,ua,uc,formula=convert_value(parsed,rec.get("unit_raw",rec.get("unit")),rec.get("target_unit"))
+        ind=norm_term(rec.get("indicator"),synonym_map); sub=norm_term(rec.get("substance"),synonym_map)
+        anomalies=pa+ua
+        if rec.get("indicator") and ind!=str(rec.get("indicator")).strip(): pc=pc+["indicator_synonym_normalized"]
+        if not rec.get("source_id") and not rec.get("source"): anomalies.append("source_missing")
+        if not rec.get("condition") and not rec.get("conditions"): anomalies.append("condition_missing")
+        row={"index":i,"row_id":rec.get("row_id",i),"source_id":rec.get("source_id",rec.get("source")),
+             "source_locator":rec.get("source_locator"),"indicator_raw":rec.get("indicator"),"indicator_std":ind,
+             "substance_raw":rec.get("substance"),"substance_std":sub,"condition":rec.get("condition") or rec.get("conditions"),
+             "value_raw":rec.get("value_raw",rec.get("value")),"unit_raw":rec.get("unit_raw",rec.get("unit")),
+             "parsed":parsed,"standardized":std,"formula":formula,"changes":pc+uc,"anomalies":anomalies}
+        row["identity_key"]="|".join(str(x) for x in (row["source_id"],ind,sub,condition_key(rec)))
+        rows.append(row)
+        for a in anomalies:
+            if a in ("unit_unknown","value_unparseable","value_missing","numeric_comma_ambiguous","range_inverted","target_unit_dimension_mismatch","source_missing"):
+                pending.append({"row_id":row["row_id"],"index":i,"reason":a,"value_raw":row["value_raw"],"unit_raw":row["unit_raw"],
+                                "action":"人工确认后重跑；确认前保留原值、标准化值不进入统计表"})
+    # 重复抽取 vs 科学冲突 vs 不同条件（不可错并）
+    groups=defaultdict(list)
+    for r in rows: groups[r["identity_key"]].append(r)
+    dup_extraction=[]; conflicts=[]
+    for key,rs in groups.items():
+        if len(rs)<2: continue
+        vals=[(r["standardized"].get("value"),r["standardized"].get("low"),r["standardized"].get("high"),r["standardized"].get("unit")) for r in rs]
+        def same(a,b):
+            return all((x is None and y is None) or (isinstance(x,(int,float)) and isinstance(y,(int,float)) and abs(x-y)<=1e-9*max(1,abs(x))) or x==y for x,y in zip(a,b))
+        if all(same(vals[0],v) for v in vals[1:]):
+            dup_extraction.append({"identity_key":key,"row_ids":[r["row_id"] for r in rs],
+                "judgment":"duplicate_extraction：同来源+同指标+同物质+同条件+标准化值一致，保留一行入统计表、其余留变更记录，不删原始行"})
+        else:
+            conflicts.append({"identity_key":key,"row_ids":[r["row_id"] for r in rs],
+                "values":[{"row_id":r["row_id"],"value_raw":r["value_raw"],"unit_raw":r["unit_raw"],"standardized":r["standardized"]} for r in rs],
+                "judgment":"conflict_same_identity：同身份不同值是科学冲突，字面换算不能裁决；全部保留、标待确认，禁止取平均/取一"})
+            for r in rs: pending.append({"row_id":r["row_id"],"index":r["index"],"reason":"conflict_same_identity","action":"回原文核对条件/版本后人工裁决"})
+    return {"rows":rows,"duplicate_extraction_groups":dup_extraction,"conflict_groups":conflicts,"pending_confirmation":pending,
+            "note":"不同 condition/source 的行身份不同，永不合并；未知单位与冲突行不进入可统计表但保留在 cleaned 全表"}
+
 def process(data):
     records = data.get("records", [])
     out, anomaly_counts = [], defaultdict(int)
@@ -163,18 +314,34 @@ def process(data):
     dup_doi = [{"doi": k, "indexes": v} for k, v in doi_groups.items() if len(v) > 1]
     dup_title = [{"title_key": k, "indexes": v} for k, v in title_groups.items()
                  if len(v) > 1 and not any(set(v) == set(d["indexes"]) for d in dup_doi)]
-    return {"rules_version": RULES_VERSION,
+    data_clean = clean_data_records(records, data.get("synonym_map"))
+    return {"rules_version": RULES_VERSION, "data_cleaning": data_clean,
             "summary": {"total": len(records), "changed_records": changed,
                         "anomaly_counts": dict(anomaly_counts),
                         "duplicate_doi_groups": dup_doi,
                         "suspected_duplicate_title_groups": dup_title,
-                        "note": "格式校验通过不等于 DOI 真实存在；异常与重复仅标记，未删除任何记录"},
+                        "data_rows": len(data_clean["rows"]),
+                        "duplicate_extraction_groups": len(data_clean["duplicate_extraction_groups"]),
+                        "conflict_groups": len(data_clean["conflict_groups"]),
+                        "pending_confirmation": len(data_clean["pending_confirmation"]),
+                        "note": "格式校验通过不等于 DOI 真实存在；异常与重复仅标记，未删除任何记录；缺失保持空缺、未知单位不换算、不同条件不合并"},
             "records": out}
 
 
 def to_csv(rep):
     buf = io.StringIO()
     w = csv.writer(buf)
+    dc = rep.get("data_cleaning", {})
+    if dc.get("rows"):
+        w.writerow(["row_id","source_id","source_locator","indicator_std","substance_std","condition",
+                    "value_raw","unit_raw","value_std","low_std","high_std","unit_std","formula","changes","anomalies"])
+        for r in dc["rows"]:
+            st=r["standardized"]
+            w.writerow([r["row_id"],r["source_id"],r["source_locator"],r["indicator_std"],r["substance_std"],
+                        json.dumps(r["condition"],ensure_ascii=False) if r["condition"] is not None else "",
+                        r["value_raw"],r["unit_raw"],st.get("value"),st.get("low"),st.get("high"),st.get("unit"),
+                        r["formula"],";".join(r["changes"]),";".join(r["anomalies"])])
+        return buf.getvalue()
     w.writerow(["index", "field", "original", "standardized", "changes", "anomalies"])
     for r in rep["records"]:
         for f in ("authors", "journal", "year", "doi"):
@@ -207,6 +374,23 @@ def self_test():
     assert len(rep["summary"]["duplicate_doi_groups"]) == 1
     assert rep["records"][0]["original"]["doi"] == "doi:10.1000/ABC"  # 原始值保留
     assert "index,field,original" in to_csv(rep)
+    # 数据值清洗：换算/区间/未知单位/缺失/重复抽取/冲突/不同条件不合并
+    dc = clean_data_records([
+        {"row_id":"r1","source_id":"S1","indicator":"温度","substance":"X","condition":{"t":"1h"},"value_raw":"25","unit_raw":"°C"},
+        {"row_id":"r2","source_id":"S1","indicator":"temperature","substance":"X","condition":{"t":"1h"},"value_raw":"298.15","unit_raw":"K"},
+        {"row_id":"r3","source_id":"S1","indicator":"temperature","substance":"X","condition":{"t":"2h"},"value_raw":"25","unit_raw":"°C"},
+        {"row_id":"r4","source_id":"S1","indicator":"yield","substance":"X","condition":{"t":"1h"},"value_raw":"10–20","unit_raw":"%"},
+        {"row_id":"r5","source_id":"S1","indicator":"yield","substance":"X","condition":{"t":"2h"},"value_raw":"未报告","unit_raw":"%"},
+        {"row_id":"r6","source_id":"S1","indicator":"yield","substance":"X","condition":{"t":"3h"},"value_raw":"5","unit_raw":"furlong/fortnight"},
+        {"row_id":"r7","source_id":"S1","indicator":"IC50","substance":"X","condition":{"t":"1h"},"value_raw":"1,5","unit_raw":"mg/L"},
+        {"row_id":"r8","source_id":"S1","indicator":"IC50","substance":"X","condition":{"t":"1h"},"value_raw":"3","unit_raw":"mg/L"}])
+    assert abs(dc["rows"][0]["standardized"]["value"]-298.15)<1e-9
+    assert len(dc["duplicate_extraction_groups"])==1 and dc["duplicate_extraction_groups"][0]["row_ids"]==["r1","r2"]
+    assert all("r3" not in g["row_ids"] for g in dc["duplicate_extraction_groups"])  # 不同条件不合并
+    assert dc["rows"][3]["standardized"]["low"]==0.10 and dc["rows"][4]["standardized"]["value"] is None
+    assert "unit_unknown" in dc["rows"][5]["anomalies"] and dc["rows"][5]["standardized"]["converted"] is False
+    assert abs(dc["rows"][6]["standardized"]["value"]-0.0015)<1e-12
+    assert len(dc["conflict_groups"])==1 and dc["conflict_groups"][0]["row_ids"]==["r7","r8"]
     print("OK metadata_standardize self-test passed")
 
 

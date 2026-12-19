@@ -3,7 +3,9 @@
 discrepancies are reported with deltas, never auto-adjusted. Stdlib only.
 Usage: prisma_flow.py --input flow.json [--output check.json] [--markdown flow.md]
        prisma_flow.py --self-test
-Input counts: identified_databases, identified_registers, duplicates_removed,
+Input counts: identified_databases, identified_registers, identified_provided
+ (records handed over as a fixed source set, NOT a database search hit count),
+ duplicates_removed,
  automation_excluded, other_removed, screened, screening_excluded, sought,
  not_retrieved, assessed, eligibility_exclusions{reason:count},
  included_reports, included_studies
@@ -16,7 +18,8 @@ from collections import Counter
 from pathlib import Path
 
 RULE_VERSION = "prisma-flow-v1"
-COUNT_FIELDS = ["identified_databases", "identified_registers", "duplicates_removed",
+COUNT_FIELDS = ["identified_databases", "identified_registers", "identified_provided",
+                "duplicates_removed",
                 "automation_excluded", "other_removed", "screened",
                 "screening_excluded", "sought", "not_retrieved", "assessed",
                 "included_reports", "included_studies"]
@@ -27,7 +30,9 @@ def check(data):
     errors, warnings = [], []
     for f, v in c.items():
         if v is None:
-            if f in ("identified_registers", "automation_excluded", "other_removed"):
+            if f in ("identified_databases", "identified_registers",
+                     "identified_provided",
+                     "automation_excluded", "other_removed"):
                 c[f] = 0
             else:
                 errors.append(f"missing_count:{f}")
@@ -36,7 +41,8 @@ def check(data):
     if errors:
         return {"rule_version": RULE_VERSION, "status": "blocked",
                 "errors": errors, "warnings": warnings, "equations": []}
-    identified = c["identified_databases"] + c["identified_registers"]
+    identified = (c["identified_databases"] + c["identified_registers"]
+                  + c["identified_provided"])
     reasons = data.get("eligibility_exclusions") or {}
     for r, n in reasons.items():
         if not isinstance(n, int) or n < 0:
@@ -140,6 +146,11 @@ def self_test():
                 {"id": "r4", "disposition": "included", "study_id": "S1"},
                 {"id": "r5", "disposition": "included", "study_id": "S1"}]}
     assert check(tiny)["status"] == "pass", check(tiny)
+    # fixed provided source set: no database search was executed
+    provided = dict(tiny, identified_provided=5)
+    del provided["identified_databases"]
+    assert check(provided)["status"] == "pass", check(provided)
+    assert check(provided)["identified_total"] == 5
     tiny["records"][2] = {"id": "r3", "disposition": "eligibility_excluded"}
     assert any("exclusion_without_reason" in e for e in check(tiny)["errors"])
     print("OK prisma_flow self-test")

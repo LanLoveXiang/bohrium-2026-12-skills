@@ -4,6 +4,7 @@ paragraph citation whose doc/version/paragraph exists, whose quote is a
 verbatim substring, and whose numbers/proper names appear in the cited text.
 Unsupported sentences are blocked, never silently passed. Stdlib only.
 Usage: check_citations.py --input qa.json [--output check.json]
+       check_citations.py --inventory DIR [--output inventory.json]
        check_citations.py --self-test
 Input: {"knowledge_base":[{"doc_id","current_version",
           "versions":{ver:[{"para_id","text"}]}}],
@@ -12,7 +13,7 @@ Input: {"knowledge_base":[{"doc_id","current_version",
         "allow_historical": false}
 Also accepts flat docs: {"doc_id","version","paragraphs":[...]}.
 """
-import argparse, json, re, sys, unicodedata
+import argparse, hashlib, json, os, re, stat, sys, tempfile, unicodedata
 from pathlib import Path
 
 RULE_VERSION = "kb-qa-citation-v1"
@@ -101,6 +102,46 @@ def check(data):
                     "'not in knowledge base', or removed with a record"}
 
 
+def inventory(root):
+    """Walk a real file library: path/type/size/permission/sha256/readable
+    per file plus same-hash duplicate groups. Read-only; never modifies."""
+    root = Path(root)
+    files, errors = [], []
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames.sort()
+        for name in sorted(filenames):
+            fp = Path(dirpath) / name
+            rel = str(fp.relative_to(root))
+            rec = {"path": rel, "extension": fp.suffix.lower(),
+                   "type": fp.suffix.lower().lstrip(".") or "no_extension"}
+            try:
+                st = fp.stat()
+                rec["size"] = st.st_size
+                rec["permission"] = oct(stat.S_IMODE(st.st_mode))
+                rec["readable"] = os.access(fp, os.R_OK)
+                h = hashlib.sha256()
+                with open(fp, "rb") as fh:
+                    for chunk in iter(lambda: fh.read(65536), b""):
+                        h.update(chunk)
+                rec["sha256"] = h.hexdigest()
+            except OSError as e:
+                rec["readable"] = False
+                rec["error"] = f"{type(e).__name__}: {e}"
+                errors.append(rel)
+            files.append(rec)
+    by_hash = {}
+    for f in files:
+        if f.get("sha256") and f.get("size"):
+            by_hash.setdefault(f["sha256"], []).append(f["path"])
+    dup = [{"sha256": h, "paths": ps} for h, ps in sorted(by_hash.items())
+           if len(ps) > 1]
+    return {"rule_version": RULE_VERSION, "root": str(root),
+            "file_count": len(files), "files": files,
+            "duplicate_groups": dup, "unreadable": errors,
+            "note": "same sha256 = duplicate copies (alias); same title "
+                    "with different sha256 = different versions, keep both"}
+
+
 def self_test():
     p = Path(__file__).resolve().parent.parent / "examples" / "input.json"
     data = json.loads(p.read_text(encoding="utf-8"))
@@ -124,18 +165,37 @@ def self_test():
     good = json.loads(json.dumps(data))
     good["answer_sentences"] = good["answer_sentences"][:1]
     assert check(good)["status"] == "pass"
+    with tempfile.TemporaryDirectory() as td:
+        Path(td, "a.txt").write_text("same", encoding="utf-8")
+        Path(td, "sub").mkdir()
+        Path(td, "sub", "b.txt").write_text("same", encoding="utf-8")
+        Path(td, "c.md").write_text("other", encoding="utf-8")
+        inv = inventory(td)
+        assert inv["file_count"] == 3 and len(inv["duplicate_groups"]) == 1, inv
+        assert inv["duplicate_groups"][0]["paths"] == ["a.txt", "sub/b.txt"]
+        assert all(f["sha256"] and f["permission"] for f in inv["files"])
     print("OK check_citations self-test")
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--input"); ap.add_argument("--output")
+    ap.add_argument("--inventory")
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args()
     if a.self_test:
         self_test(); return 0
+    if a.inventory:
+        res = inventory(a.inventory)
+        if a.output:
+            Path(a.output).write_text(json.dumps(res, ensure_ascii=False,
+                                                  indent=2), encoding="utf-8")
+        print(json.dumps({k: res[k] for k in ("file_count", "unreadable")},
+                         ensure_ascii=False))
+        print(f"duplicate_groups={len(res['duplicate_groups'])}")
+        return 0
     if not a.input:
-        ap.error("need --input")
+        ap.error("need --input or --inventory")
     res = check(json.loads(Path(a.input).read_text(encoding="utf-8")))
     if a.output:
         Path(a.output).write_text(json.dumps(res, ensure_ascii=False, indent=2),

@@ -54,3 +54,14 @@ python3 scripts/outline_builder.py --self-test
 输入一份五章节的示例论文结构与12分钟组会约束，运行outline_builder.py得到逐页大纲：每页含主张句草稿、证据图号、来源章节与分钟数，并报告总时长偏差与无证据页。人工再把标题改写成结论句、核对数值后生成HTML幻灯文本。
 - 输出为结构化 JSON 或 Markdown 文本，可直接进入 SKILL.md 定义的后续步骤。
 - 自检命令应输出 OK 且退出码为 0。
+
+## 生成真实 PPTX（定稿 pages.json 后）
+
+```bash
+python3 scripts/build_deck.py pages.json --outdir /app/output --render
+# 有给定模板/起始 deck 时继承其母版版式：
+python3 scripts/build_deck.py pages.json --outdir /app/output --template /input/template.pptx --render
+python3 scripts/build_deck.py --self-test
+```
+
+产物：presentation.pptx（含备注）、presentation.pdf 与 preview/page-*.png 预览、slides.html、evidence_map.md/csv、deck_manifest.json（页数/标题抽取/渲染状态验证）。

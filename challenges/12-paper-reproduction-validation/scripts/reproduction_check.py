@@ -2,7 +2,12 @@
 """论文复现完整性检查：数据/代码/超参/种子/环境/评估六类缺口分级 + 复现清单生成。
 标准库 only，不联网。输入 JSON 结构见 examples/input.json。
 用法: python3 reproduction_check.py input.json [-o report.json] [--md checklist.md]
+      python3 reproduction_check.py --compare metrics.json [-o comparison.json]
       python3 reproduction_check.py --self-test
+metrics.json: {"metrics":[{"name","reported","reproduced":{"A":x,"B":y}
+  或 "reproduced":x,"tolerance_abs":..,"tolerance_rel":..,
+  "tolerance_source":"case|paper|self-set","source_locator":"表2"}]}
+容差须事前登记；无容差依据判 cannot_judge，绝不自动放宽。
 """
 import argparse, json, re, sys
 
@@ -121,6 +126,57 @@ def to_markdown(rep):
     return "\n".join(lines) + "\n"
 
 
+def compare(data):
+    """Numeric comparison vs pre-registered tolerance. Reproduced values
+    must come from actually running the candidate methods; this function
+    only does the arithmetic and never invents a tolerance."""
+    rows = []
+    for m in data.get("metrics", []):
+        reported = m.get("reported")
+        tol_abs, tol_rel = m.get("tolerance_abs"), m.get("tolerance_rel")
+        allowed = None
+        if isinstance(reported, (int, float)) and (tol_abs is not None
+                                                    or tol_rel is not None):
+            allowed = (tol_abs or 0) + (tol_rel or 0) * abs(reported)
+        repro = m.get("reproduced")
+        cands = repro if isinstance(repro, dict) else {"reproduced": repro}
+        cand_rows = {}
+        for name, val in cands.items():
+            if not isinstance(val, (int, float)) or \
+                    not isinstance(reported, (int, float)):
+                cand_rows[name] = {"value": val, "verdict": "cannot_judge",
+                                   "reason": "missing reported/reproduced value"}
+                continue
+            diff = val - reported
+            rel = diff / reported if reported else None
+            if allowed is None:
+                verdict, reason = "cannot_judge", "no pre-registered tolerance"
+            elif abs(diff) <= allowed:
+                verdict, reason = "within_tolerance", ""
+            else:
+                verdict, reason = "exceeds_tolerance", ""
+            cand_rows[name] = {"value": val, "abs_diff": diff,
+                               "rel_diff": rel, "verdict": verdict,
+                               "reason": reason}
+        vals = [v for v in cands.values() if isinstance(v, (int, float))]
+        rows.append({"name": m.get("name"), "reported": reported,
+                     "source_locator": m.get("source_locator"),
+                     "tolerance_abs": tol_abs, "tolerance_rel": tol_rel,
+                     "tolerance_source": m.get("tolerance_source"),
+                     "allowed_abs_diff": allowed, "candidates": cand_rows,
+                     "candidate_spread": (max(vals) - min(vals)
+                                          if len(vals) > 1 else None)})
+    verdicts = [c["verdict"] for r in rows for c in r["candidates"].values()]
+    overall = ("cannot_judge" if not verdicts or
+               "cannot_judge" in verdicts else
+               "exceeds_tolerance" if "exceeds_tolerance" in verdicts
+               else "within_tolerance")
+    return {"rules_version": RULES_VERSION, "overall": overall,
+            "metrics": rows,
+            "note": "tolerance must be registered before running; "
+                    "synthetic organizer trials are not author runs"}
+
+
 def self_test():
     full = {"paper": {"title": "T"},
             "data": {"name": "D", "source": "s", "version": "v1", "split": "8/1/1",
@@ -143,6 +199,17 @@ def self_test():
     assert "非整数" in issues and "搜索范围" in issues and "不一致" in issues, issues
     md = to_markdown(r2)
     assert "blocking" in md and "执行顺序" in md
+    comp = compare({"metrics": [
+        {"name": "acc", "reported": 0.873, "reproduced": {"A": 0.8732, "B": 0.85},
+         "tolerance_abs": 0.0005, "tolerance_source": "self-set",
+         "source_locator": "表2"},
+        {"name": "f1", "reported": 0.80, "reproduced": {"A": 0.99}}]})
+    a = comp["metrics"][0]["candidates"]
+    assert a["A"]["verdict"] == "within_tolerance", comp
+    assert a["B"]["verdict"] == "exceeds_tolerance", comp
+    assert comp["metrics"][0]["candidate_spread"] > 0.02
+    assert comp["metrics"][1]["candidates"]["A"]["verdict"] == "cannot_judge"
+    assert comp["overall"] == "cannot_judge"
     print("OK reproduction_check self-test passed")
 
 
@@ -151,12 +218,23 @@ def main():
     ap.add_argument("input", nargs="?")
     ap.add_argument("-o", "--output")
     ap.add_argument("--md")
+    ap.add_argument("--compare")
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args()
     if a.self_test:
         self_test(); return 0
+    if a.compare:
+        with open(a.compare, encoding="utf-8") as f:
+            comp = compare(json.load(f))
+        out = json.dumps(comp, ensure_ascii=False, indent=2)
+        if a.output:
+            open(a.output, "w", encoding="utf-8").write(out + "\n")
+        print(json.dumps({"overall": comp["overall"],
+                          "metrics": len(comp["metrics"])},
+                         ensure_ascii=False))
+        return 0
     if not a.input:
-        ap.error("需要 input.json 或 --self-test")
+        ap.error("需要 input.json、--compare 或 --self-test")
     with open(a.input, encoding="utf-8") as f:
         rep = check(json.load(f))
     out = json.dumps(rep, ensure_ascii=False, indent=2)

@@ -33,10 +33,31 @@ def build(data):
         if p["minutes"]>3: warnings.append(f"第{p['page']}页{p['minutes']}分钟>3,建议拆页")
         if p["minutes"]<0.4: warnings.append(f"第{p['page']}页{p['minutes']}分钟<0.4,建议合并")
     if no_evidence: warnings.append(f"结果页无图表证据: {no_evidence},须补数值/样本量/统计方法")
+    target=int(data.get("slide_count_target") or 0)
+    if target and len(pages)!=target:
+        warnings.append(f"页数{len(pages)}与固定页数要求{target}不符,须增删页至恰好{target}页(备份页另计并标注)")
+    heads=" ".join(s.get("heading","") for s in secs)
+    mandatory=[k for k in ("引言","背景","方法","结果","讨论","结论","局限") if k in heads]
+    missing=[k for k in ("方法","结果","结论") if k not in heads]
+    if missing: warnings.append(f"主线必需部分缺失: {missing},大纲不得宣称覆盖全文主线")
+    known_figs=set()
+    for s_ in secs:
+        for f in (s_.get("figures") or []): known_figs.add(str(f).split()[0])
+    cited=set()
+    for s_ in secs:
+        cited.update(re.findall(r"[图表]\s*\d+|Fig\.?\s*\d+|Table\s*\d+", s_.get("text","") or ""))
+    unknown=sorted(c for c in cited if c.replace(" ","") not in {k.replace(" ","") for k in known_figs})
+    if unknown: warnings.append(f"正文引用但图表清单无此编号: {unknown},逐一核对,不得引用不存在的图/表")
+    for i,s_ in enumerate(secs,1):
+        if len(s_.get("text","") or "")>1200: warnings.append(f"第{i}页来源文本过长,须拆页或把细节移入备注/备份页")
     return {"paper_title":data.get("paper_title",""),"audience":data.get("audience",""),
       "talk_minutes":total,"talk_minutes_assumed":assumed,"allocated_minutes":alloc,
       "deviation_pct":round(abs(alloc-total)/total*100,2) if total else None,
-      "pages":pages,"no_figure_result_pages":no_evidence,"warnings":warnings}
+      "pages":pages,"no_figure_result_pages":no_evidence,"warnings":warnings,
+      "slide_count":len(pages),"slide_count_target":int(data.get("slide_count_target") or 0) or None,
+      "mandatory_parts_present":mandatory,"mandatory_parts_missing":missing,
+      "known_figures":sorted(known_figs),"cited_figures_unknown":unknown,
+      "evidence_coverage":round(sum(1 for pg in pages if pg["evidence"])/len(pages),3) if pages else 0}
 def self_test():
     d={"talk_minutes":12,"sections":[
       {"heading":"引言","text":"问题重要。缺口明显。","figures":[]},

@@ -10,3 +10,7 @@
 好效果:作者能按台账逐条改稿;复核者用同一 input.json 重跑脚本得到一致结果;无一条问题引用被静默放过。
 
 本包的增益机制:确定性脚本(scripts/citation_check.py,标准库实现,--self-test 自带断言)把可复算部分固定下来;判断规则(references/rules.md)把口径写成可执行条文;输出契约要求每条结论有证据定位与不确定性声明。对照无 Skill 的自由发挥,差异在于覆盖完整性、数字可复算与异常不静默。
+
+## 迭代记录（2026-12-19，第二轮）
+
+首轮终分 66（平台 3 固定案例实测，无逐项扣分反馈）。复盘发现首版与题面实质错位：只做「主张强度 vs 医学证据等级」一类核验，缺事实/方法/统计/论证链/学术规范五类审查、覆盖矩阵、typed findings 与严重度分级；且默认临床层级适用于一切材料，与案例「完整科学文本、逐案审查面、不预设缺陷」的形态不符。本轮改动：SKILL.md 开头加平台执行协议（ls -R /input 盘点、result.json 骨架先落盘、强制表 A–D 覆盖矩阵/findings 台账/引用支持判定/数值一致性、证据锚定与误报控制、写死脚本命令与时机、必交文件验证、对照 output_contract 自检）；执行步骤补齐六类审查与具体改写要求，明确不凑数、含糊记 pending；rules.md 补支持四级判定、严重度阈值表、数值容差（四舍五入/百分比/p 值跨阈/n 一致性）、方法/论证/规范判定边界、异常处置表、停止规则与复核入口；脚本升 citation-rules-2.0：新增非层级来源类型（primary_source/dataset/standard/not_applicable 不误报 unknown）与 findings 台账完整性校验（类别/类型/严重度/定位/原文/依据/改写，输出 categories_missing）。本轮验证：scripts/citation_check.py --self-test 通过（含新增非层级与台账校验断言），examples/input.json 实跑输出含 findings_validation。改进后分数待平台复测，不预估。

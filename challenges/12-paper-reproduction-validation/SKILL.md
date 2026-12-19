@@ -5,11 +5,25 @@ description: 论文复现与方法验证：生成复现清单并检查数据、�
 
 # 论文复现与方法验证
 
+## 平台执行协议（每次运行必须按序执行，不得跳步）
+
+0. **定位材料**：先 `ls -R /input`，再完整读 `/input/case.json` 与同目录 task.md，逐字抄下 `case_id`、`output_contract` 全部字段名、两份候选数值方法的位置与形态（代码/公式/伪代码/参数表）、原始来源（论文表图/题包说明）与事前容差。材料以实际文件为准；组织方合成试验不是原作者代码、物理实验或全量 PMLB 复现，报告中必须如此标注，缺失的原始数据/仓库明确保留为缺失。
+1. **骨架先落盘**：`mkdir -p /app/output /app/work`，立即写 `/app/output/result.json` 骨架：`case_id`、`status:"partial"`、`result:{}`、`evidence:[]`、`uncertainties:[]`、`artifacts:[]`、`log:[]`，output_contract 每字段先占位，之后增量填充。
+2. **参数表与容差事前登记（运行前完成，顺序不可颠倒）**：强制参数表（参数、论文/题包值、候选 A 值、候选 B 值、来源定位原文片段、取值类别：原文明确/代码推断/自行设定）；把报告值、指标口径与容差写入 `/app/work/tolerance_preregistration.json` 后才允许运行候选方法。容差优先用 case/论文给定的事前容差并注明出处；未给定时按 references/rules.md 容差表自定并标注「自定容差+依据」。**禁止看到实测值后放宽容差**；确需改容差时保留原登记、另记变更理由，结论按原容差与新容差双报。
+3. **环境快照**：实际记录 `python3 -V`、关键库版本（pip list 摘录相关包）、操作系统、随机种子与确定性设置，写入 `/app/output/environment_snapshot.json` 并纳入 result.json 的 evidence；与论文声明环境不一致处逐项标出。
+4. **实际运行两份候选方法（不得只写复现计划）**：把候选材料复制到 `/app/work/run_a/`、`/app/work/run_b/`（不改 `/input`）。候选是可执行代码→以确切命令实际运行（命令、参数、种子、工作目录全记录），stdout/stderr 分别落 `run_a.log`/`run_b.log`，记录退出码与耗时；候选只是公式/伪代码→在 `/app/work/` 写忠实最小实现脚本（文件头标注「按公式重实现，非原作者代码」+公式来源定位）并实际运行。两候选同数据、同种子、同预算公平对照；确定性方法至少重跑一次核对数值一致，随机方法固定种子并记录。运行失败先修环境/依赖再重试一次，禁止为凑报告值调参；调参探索只能作为单独标注的敏感性运行，不冒充复现。数值结果逐个登记：指标、候选 A 实测、候选 B 实测、原始日志位置。
+5. **完整性脚本实跑**：抽取字段写 `/app/work/extracted.json`，运行 `python3 /skills/weekly-skill/scripts/reproduction_check.py /app/work/extracted.json -o /app/output/report.json --md /app/output/reproduction_checklist.md`，缺口分级纳入 evidence；脚本失败记录命令与报错并降级为人工分级、声明未经脚本校验。
+6. **数值对照脚本实跑**：把报告值、两候选实测值、事前容差组装为 `/app/work/metrics.json`（结构见脚本 docstring），运行 `python3 /skills/weekly-skill/scripts/reproduction_check.py --compare /app/work/metrics.json -o /app/output/comparison.json`，得到每指标绝对差、相对差、允许偏差与 within/exceeds/cannot_judge 判定；对照表（指标/报告值/A 实测/B 实测/差/容差/判定/归因）强制写入报告与 result.json。无容差依据的指标判 cannot_judge，不自创宽松容差判过。
+7. **差异归因**：每个超容差指标按 rules.md 归因表逐项排查（参数来源不一致、环境/版本差、种子与随机性、数据划分缺失、实现差异、指标口径、报告值舍入），能用单因素对照验证的实际验证（如换回论文参数重跑一次并记录），不能验证的标「假设，未排除」；结论分级：容差内复现/偏差可解释/偏差未解释/无法判断，并声明合成试验边界。
+8. **必交文件逐项验证**：`result.json`、`reproduction_report.md`（参数表+对照表+归因+结论）、`comparison.json`、`report.json`、`reproduction_checklist.md`、`gap_report.md`、`environment_snapshot.json`、`run_a.log`、`run_b.log`（及重实现脚本如有）逐项确认存在且非空，缺失当场补产，补不出 status=partial 并写明缺什么。确无可执行材料时才降级为材料审计，status 不得为 completed 且明说未实际运行。
+9. **结束前自检**：对照 output_contract 全部字段逐项核对、case_id 一致、每条判断证据锚定（原文片段+位置或日志位置）、容差登记时间在运行之前；最后 `ls -la /app/output` 确认后才结束。
+
+
 ## 触发 / 不触发边界
 
 触发：用户给出论文全文、方法章节、附录、代码仓库说明、配置文件、实验日志或结果表，要求判断「能不能复现」「复现还缺什么」「方法参数是否完整」「按论文重跑一遍需要准备什么」，或要求把散落在正文与附录中的实验设定整理成可执行清单。
 
-不触发：只要求概括论文结论、翻译方法段、评价创新性、或直接代写模型代码且不涉及与原文设定对齐——这些走文献阅读或编程任务。本 Skill 也不替代真正运行实验：没有实际执行环境与数据时，结论只能是「材料层面可复现性审计」，不得宣称已复现出结果。相邻区分：13 题清洗文献元数据本身，不审实验设定；15 题抽实体关系，不核超参。
+不触发：只要求概括论文结论、翻译方法段、评价创新性、或直接代写模型代码且不涉及与原文设定对齐——这些走文献阅读或编程任务。给定候选数值方法（代码/公式/伪代码）时本 Skill 必须实际运行并按事前容差验算，不得只交审计与计划；只有确无任何可执行材料时才降级为「材料层面可复现性审计」且 status 不得为 completed。组织方合成试验的实测值不得宣称为原作者运行、物理实验或全量 PMLB 复现结果。相邻区分：13 题清洗文献元数据本身，不审实验设定；15 题抽实体关系，不核超参。
 
 ## 输入盘点
 
@@ -21,7 +35,7 @@ description: 论文复现与方法验证：生成复现清单并检查数据、�
 2. 字段抽取：按数据/代码/超参/种子/环境/评估六类抽取，每项附原文定位与原始表述；同一参数在正文与附录数值冲突时两条都保留并标冲突，不自行裁决。
 3. 脚本检查：把抽取结果写成 JSON，运行 `python3 scripts/reproduction_check.py input.json -o report.json --md checklist.md`。脚本做确定性完整性检查：必填字段缺失、超参类型异常、种子非整数、版本串格式可疑、指标缺定义等，并按 blocking/major/minor 分级生成缺口报告与复现清单。
 4. 人工复核脚本标红项：逐条回原文确认是真缺失还是抽取遗漏；抽取遗漏的补字段并重跑，真缺失的保留分级。
-5. 写复现计划：按清单顺序列执行步骤（取数据→对版本→配环境→设种子→跑基线→对指标），每步标注依赖的缺口；有 blocking 缺口时计划写明「卡点」而非假装可跑。
+5. 实际运行与验算：按平台执行协议第 2–7 步事前登记容差、实跑两份候选方法、脚本对照、差异归因。复现计划（面向缺失材料时）：按清单顺序列执行步骤（取数据→对版本→配环境→设种子→跑基线→对指标），每步标注依赖的缺口；有 blocking 缺口时计划写明「卡点」而非假装可跑。
 6. 结果对照框架：预先定义与论文结果的比对方式（指标、容差、多次运行取均值还是单次），容差无依据时写「需与作者/任务方确认」，不自定宽松容差让结论好看。
 
 ## 判断规则要点
@@ -43,8 +57,8 @@ description: 论文复现与方法验证：生成复现清单并检查数据、�
 
 ## 输出契约
 
-输出到 `/app/output`：`reproduction_checklist.md`（复现清单）、`gap_report.md`（缺口报告）、`report.json`（脚本原始输出）、`result.json`。result.json 字段：case_id（原样回填，缺失填 null 并说明）、result（含 completeness_score、blocking/major/minor 计数、verdict）、evidence（每条关键判断含 claim/source/locator/quote_or_value）、status（completed|partial|blocked）、uncertainties、artifacts、log（含脚本调用与规则版本 rules-v1）。
+输出到 `/app/output`：`reproduction_report.md`（参数表+数值对照表+归因+分级结论）、`comparison.json`（对照脚本原始输出）、`environment_snapshot.json`、`run_a.log`/`run_b.log`、`reproduction_checklist.md`、`gap_report.md`、`report.json`、`result.json`。result.json 字段：case_id（原样回填，缺失填 null 并说明）、result（含 completeness_score、blocking/major/minor 计数、verdict、numeric_comparison 对照表、tolerance 来源、run 记录：命令/退出码/日志路径）、evidence（每条关键判断含 claim/source/locator/quote_or_value）、status（completed|partial|blocked）、uncertainties、artifacts、log（含脚本调用与规则版本 rules-v1）。
 
 ## 禁止事项
 
-禁止捏造超参、种子、数据版本或环境版本来「补齐」清单；禁止把框架默认值冒充作者设定；禁止在未实际运行时宣称「已成功复现」或给出复现数值；禁止因缺口多就贬损论文结论本身——可复现性差不等于结论错误，两者分开表述；禁止删除冲突的另一方数值；禁止建议绕过数据授权或付费墙获取材料。
+禁止捏造超参、种子、数据版本或环境版本来「补齐」清单；禁止把框架默认值冒充作者设定；禁止在未实际运行时宣称「已成功复现」或给出复现数值；禁止只写复现计划冒充已验算；禁止事后放宽容差、挑最好一次运行、为凑报告值调参后宣称复现；禁止把组织方合成试验说成原作者代码/物理实验/全量 PMLB 复现；禁止因缺口多就贬损论文结论本身——可复现性差不等于结论错误，两者分开表述；禁止删除冲突的另一方数值；禁止建议绕过数据授权或付费墙获取材料。

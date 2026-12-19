@@ -5,14 +5,23 @@
        "references":[{"key","authors","year","title","venue","doi","evidence_level"}]}
 strength: causal|efficacy|association|descriptive|speculative
 evidence_level: meta_analysis|rct|cohort|case_control|cross_sectional|case_series|animal|in_vitro|expert_opinion|unknown
+  非医学层级来源用 primary_source|dataset|standard|not_applicable:不套 RCT 层级,
+  强度判定改人工语义核对(脚本标 strength_check=manual_semantic,不误报 unknown)。
+可选 findings: [{finding_id,category,finding_type,severity,locator,quote,basis,revision}]
+  category: fact|citation_support|method|statistics|argument|norm
+  finding_type: error|insufficient_evidence|norm_issue|suggestion|pass|pending
+  severity: critical|major|minor|suggestion
+  脚本校验每条 finding 字段齐全、取值合法、quote/locator 非空,输出 findings_validation。
 """
 import argparse, json, re, sys
 from collections import Counter
 
-RULES_VERSION = "citation-rules-1.0"
+RULES_VERSION = "citation-rules-2.0"
 # 主张强度所需最低证据等级（数值越大证据越强）
 EVIDENCE_RANK = {"expert_opinion":1,"in_vitro":2,"animal":3,"case_series":4,
                  "cross_sectional":5,"case_control":6,"cohort":7,"rct":8,"meta_analysis":9,"unknown":0}
+# 不适用医学证据层级的来源类型:强度靠语义对齐人工判定,脚本不套层级
+NON_HIERARCHY = {"primary_source","dataset","standard","not_applicable"}
 REQUIRED = {"causal":8,"efficacy":8,"association":5,"descriptive":4,"speculative":1}
 # 文本中暗示强因果/疗效的词，与声明的 strength 交叉核对
 STRONG_WORDS = ["导致","证明","证实","治愈","显著提高","causes","proves","cures","demonstrates that"]
@@ -30,9 +39,37 @@ def check_reference(ref):
         issues.append(f"doi_format_invalid:{ref['doi']}")
     if not ref.get("venue") and not ref.get("doi"):
         issues.append("no_venue_and_no_doi:无法定位来源")
-    if ref.get("evidence_level","unknown") not in EVIDENCE_RANK:
+    if ref.get("evidence_level","unknown") not in set(EVIDENCE_RANK) | NON_HIERARCHY:
         issues.append(f"evidence_level_unknown_value:{ref.get('evidence_level')}")
     return issues
+
+FINDING_CATEGORIES = {"fact","citation_support","method","statistics","argument","norm"}
+FINDING_TYPES = {"error","insufficient_evidence","norm_issue","suggestion","pass","pending"}
+SEVERITIES = {"critical","major","minor","suggestion"}
+
+def validate_findings(findings):
+    """审查台账完整性:每条 typed finding 必须有类别/类型/严重度/定位/原文/依据/修改建议。"""
+    errors = []
+    seen = set()
+    for i, f in enumerate(findings or []):
+        fid = f.get("finding_id") or f"#{i}"
+        if fid in seen: errors.append(f"duplicate_finding_id:{fid}")
+        seen.add(fid)
+        if f.get("category") not in FINDING_CATEGORIES:
+            errors.append(f"bad_category:{fid}={f.get('category')}")
+        if f.get("finding_type") not in FINDING_TYPES:
+            errors.append(f"bad_finding_type:{fid}={f.get('finding_type')}")
+        if f.get("severity") not in SEVERITIES:
+            errors.append(f"bad_severity:{fid}={f.get('severity')}")
+        for field in ("locator","quote","basis","revision"):
+            if not str(f.get(field) or "").strip():
+                errors.append(f"missing_{field}:{fid}")
+    by_cat = Counter(f.get("category") for f in findings or [])
+    return {"findings_total": len(findings or []),
+            "by_category": {c: by_cat.get(c, 0) for c in sorted(FINDING_CATEGORIES)},
+            "categories_missing": [c for c in sorted(FINDING_CATEGORIES) if not by_cat.get(c)],
+            "errors": errors,
+            "status": "pass" if not errors else "blocked"}
 
 def verify(data):
     claims, refs = data.get("claims",[]), data.get("references",[])
@@ -60,7 +97,11 @@ def verify(data):
             else:
                 best = max(best, EVIDENCE_RANK.get(ref_by_key[k].get("evidence_level","unknown"),0))
         strength = cl.get("strength","descriptive")
+        levels = [ref_by_key[k].get("evidence_level","unknown") for k in keys if k in ref_by_key]
+        manual = bool(levels) and all(lv in NON_HIERARCHY for lv in levels)
         if strength not in REQUIRED: issues.append(f"strength_unknown_value:{strength}")
+        elif manual:
+            pass  # 非层级来源:语义支持判定见人工台账,脚本不误报
         elif keys and all(k in ref_by_key for k in keys):
             if best == 0: issues.append("evidence_level_unknown:无法判定强度是否匹配，须人工核原文")
             elif best < REQUIRED[strength]:
@@ -78,7 +119,8 @@ def verify(data):
         verdict = "fail" if any("not_found" in i or "no_citation" in i or "exceeds" in i for i in issues) \
                   else ("review" if issues else "pass")
         claim_results.append({"claim_id":cl.get("id"),"verdict":verdict,"issues":issues,
-                              "best_evidence_rank":best,"citation_keys":keys})
+                              "best_evidence_rank":best,"citation_keys":keys,
+                              "strength_check":"manual_semantic" if manual else "hierarchy"})
     orphans = [k for k in ref_by_key if k not in cited]
     for k in orphans:
         findings.append({"type":"orphan_reference","key":k,"severity":"warning",
@@ -90,6 +132,7 @@ def verify(data):
                "references_total":len(refs),"orphan_references":orphans}
     return {"rules_version":RULES_VERSION,"summary":summary,
             "claim_results":claim_results,"reference_findings":findings,
+            "findings_validation":validate_findings(data.get("findings")),
             "note":"存在性仅核对输入材料内部一致性；文献是否真实存在、原文是否支持主张，须查原文并记入 evidence，未查者不得写成已核实。"}
 
 def self_test():
@@ -107,6 +150,21 @@ def self_test():
     assert v == {"C1":"pass","C2":"fail","C3":"fail","C4":"fail"}, v
     assert r["summary"]["orphan_references"] == ["orphan2019"]
     assert any(f["type"]=="reference_format" for f in r["reference_findings"])
+    # 非医学层级来源不误报 unknown
+    nh = verify({"claims":[{"id":"C9","text":"该常数取值为 3.1 (Data, 2022)。",
+                            "citation_keys":["ds2022"],"strength":"descriptive"}],
+                 "references":[{"key":"ds2022","authors":"Data Team","year":2022,
+                                "title":"Dataset","venue":"Repo","evidence_level":"dataset"}]})
+    assert nh["claim_results"][0]["verdict"] == "pass", nh
+    assert nh["claim_results"][0]["strength_check"] == "manual_semantic"
+    # findings 台账校验:齐全通过、缺 quote 拦截、类别覆盖统计
+    good = [{"finding_id":"F1","category":"statistics","finding_type":"error",
+             "severity":"major","locator":"Results para 2","quote":"p=0.04",
+             "basis":"表2 同一检验 p=0.40","revision":"核对后统一为复算值"}]
+    assert validate_findings(good)["status"] == "pass"
+    assert validate_findings(good)["categories_missing"]
+    bad = [dict(good[0], quote="")]
+    assert validate_findings(bad)["status"] == "blocked"
     print("OK citation_check self-test passed")
 
 if __name__ == "__main__":

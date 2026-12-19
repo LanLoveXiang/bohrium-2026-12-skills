@@ -98,6 +98,109 @@ def split_claim(text):
     return {"preamble": preamble.strip(), "elements": elements,
             "element_count": len(elements)}
 
+# ===== 有限语料检索：号码查询 / 主题查询 / 筛选判定 / 版本与状态口径 =====
+def _text_of(rec):
+    parts=[str(rec.get(k,"")) for k in ("title","abstract","applicant","assignee")]
+    parts += [str(x) for x in (rec.get("keywords") or [])]
+    parts += [str(x) for x in (rec.get("ipc") or rec.get("cpc") or [])]
+    parts += [str(c.get("text","")) for c in (rec.get("claims") or [])]
+    return " ".join(parts)
+def run_queries(data):
+    """在给定有限语料内执行号码/主题查询；语料外不存在=未覆盖，不等于世上不存在。"""
+    patents=data.get("patents",[]); literature=data.get("technical_literature",[])
+    norms=[normalize_number(p.get("number")) for p in patents]
+    results=[]
+    for q in data.get("queries",[]):
+        qtype=q.get("type"); hits=[]
+        if qtype=="number":
+            want=normalize_number(q.get("number") or q.get("text") or "")
+            for i,p in enumerate(patents):
+                fields={"number":norms[i]}
+                for key in ("application_number","publication_number","grant_number"):
+                    if p.get(key): fields[key]=normalize_number(p[key])
+                for pri in (p.get("priority_numbers") or []):
+                    fields.setdefault("priority",[]).append(normalize_number(pri)) if isinstance(fields.get("priority"),list) else fields.update(priority=[normalize_number(pri)])
+                matched=[]
+                for fname,fv in fields.items():
+                    vals=fv if isinstance(fv,list) else [fv]
+                    for v in vals:
+                        if want.get("normalized") and v.get("normalized")==want["normalized"]:
+                            matched.append({"field":fname,"match":"exact_normalized","value":v["normalized"]})
+                        elif want.get("application_key") and v.get("application_key")==want["application_key"]:
+                            matched.append({"field":fname,"match":"same_application_diff_kind","value":v.get("normalized"),
+                                            "note":"同申请不同种类码/阶段,不是同一文本,权利要求可能已改"})
+                if matched:
+                    hits.append({"id":p.get("id"),"number":norms[i].get("normalized"),"matched":matched,
+                                 "source_locator":p.get("source_locator")})
+            results.append({"query":q,"type":"number","hit_count":len(hits),"hits":hits,
+                "zero_hit_meaning":"语料内无命中只说明本有限语料未覆盖,禁止写成该专利不存在"})
+        elif qtype=="topic":
+            kws=[str(k).lower() for k in (q.get("keywords") or [])]
+            codes=[str(c).upper() for c in (q.get("ipc") or q.get("cpc") or [])]
+            for pool,kind in ((patents,"patent"),(literature,"technical_literature")):
+                for rec in pool:
+                    text=_text_of(rec).lower(); rec_codes=[str(c).upper() for c in (rec.get("ipc") or rec.get("cpc") or [])]
+                    kw_hits=[k for k in kws if k in text]
+                    code_hits=[c for c in codes if any(rc.startswith(c) for rc in rec_codes)]
+                    if not kw_hits and not code_hits: continue
+                    score=len(kw_hits)*2+len(code_hits)*3
+                    decision="include" if (kw_hits and (code_hits or len(kw_hits)>=2)) else "uncertain"
+                    hits.append({"id":rec.get("id"),"kind":kind,"score":score,"keyword_hits":kw_hits,
+                                 "classification_hits":code_hits,"screening":decision,
+                                 "screening_reason":("关键词+分类号双命中" if kw_hits and code_hits else
+                                     "多关键词命中" if len(kw_hits)>=2 else "单关键词命中,须人工看摘要/权利要求再定"),
+                                 "source_locator":rec.get("source_locator")})
+            hits.sort(key=lambda h:-h["score"])
+            results.append({"query":q,"type":"topic","hit_count":len(hits),"hits":hits,
+                "screening_counts":{d:sum(1 for h in hits if h["screening"]==d) for d in ("include","uncertain")},
+                "note":"exclude 须逐条给理由(主题不符/仅背景提及/重复披露),不得静默丢弃;排序分只是可解释启发式,不是相关性真值"})
+        else:
+            results.append({"query":q,"type":qtype,"hit_count":0,"hits":[],
+                            "error":"未知查询类型,只支持 number/topic;如实记录不猜测执行"})
+    return results
+def claim_versions(data):
+    """同一专利不同文本版本(公开/授权/WO/影印件)的权利要求并列,禁止默认等同。"""
+    out=[]
+    for p in data.get("patents",[]):
+        versions=p.get("claim_versions") or ([{"version":p.get("kind") or "given_text","claims":p.get("claims") or [],
+            "source_locator":p.get("source_locator")}] if p.get("claims") else [])
+        if not versions: continue
+        rows=[]
+        for v in versions:
+            rows.append({"version":v.get("version"),"source_locator":v.get("source_locator"),
+                         "claim_count":len(v.get("claims") or []),
+                         "independent_claims":[c.get("no") for c in (v.get("claims") or []) if c.get("independent",True)],
+                         "ocr_boundary":v.get("ocr_boundary") or p.get("ocr_boundary"),
+                         "note":"版本间权利要求范围可能不同;WO 合并 OCR 文本边界不清处标 ocr_boundary,不据此断言要素缺失"})
+        out.append({"patent_id":p.get("id"),"versions":rows,
+                    "equal_scope_assumed":False,
+                    "judgment":"observed links/同族观察不等于权利要求等同;逐版引用、逐版定位"})
+    return out
+def legal_status_table(data):
+    """无官方登记来源+查询日期,一律 unknown;转载/聚合站不算登记依据。"""
+    rows=[]
+    for p in data.get("patents",[]):
+        st=p.get("legal_status") or {}
+        official=bool(st.get("official_source")) and bool(st.get("query_date"))
+        rows.append({"patent_id":p.get("id"),"number":normalize_number(p.get("number")).get("normalized"),
+            "status":st.get("status") if official else "unknown",
+            "official_source":st.get("official_source"),"query_date":st.get("query_date"),
+            "reported_status_unverified":None if official else st.get("status"),
+            "note":("官方登记+查询日期齐全" if official else
+                    "当前官方法律状态未知:不得由年份/种类码/转载页推测有效或失效")})
+    return rows
+def authorization_grading(data):
+    """数据源绿/黄/红分级:绿=授权可展示,黄=仅内部/仅著录项,红=未授权/需登录抓取禁止。"""
+    rows=[]
+    for src in data.get("sources",[]):
+        lic=str(src.get("license") or src.get("authorization") or "").lower()
+        if any(k in lic for k in ("public","open","official","公开","官方")): grade,cap="green","可引用著录项与定位,注明库名/版本/查询日期"
+        elif any(k in lic for k in ("internal","subscription","licensed","订阅","内部")): grade,cap="yellow","仅内部使用、只展示著录项与自有摘要,不外发原文"
+        else: grade,cap="red","未确认授权:不抓取、不展示原文,能力降级为仅用已给语料并声明缺口"
+        rows.append({"source":src.get("name"),"grade":grade,"capability":cap,
+                     "version":src.get("version"),"query_date":src.get("query_date")})
+    return rows
+
 def analyze(data):
     patents = data.get("patents", [])
     norms = [normalize_number(p.get("number")) for p in patents]
@@ -114,6 +217,13 @@ def analyze(data):
             "families": group_families(patents, norms),
             "family_count": len(group_families(patents, norms)),
             "claim_breakdowns": claims,
+            "query_results": run_queries(data),
+            "claim_versions": claim_versions(data),
+            "legal_status": legal_status_table(data),
+            "authorization": authorization_grading(data),
+            "corpus_scope": {"patent_records": len(patents),
+                             "technical_literature": len(data.get("technical_literature", [])),
+                             "note": "有限语料:observed links 不是穷尽同族,零命中不是不存在,同族成员权利要求不等同"},
             "disclaimer": "检索整理辅助工具，不构成专利有效性/保护范围的法律意见"}
 
 def self_test():
@@ -135,6 +245,20 @@ def self_test():
     assert cb["element_count"] == 4
     all_flags = " ".join(f for e in cb["elements"] for f in e["flags"])
     assert "控制器" in all_flags and "模糊限定词" in all_flags
+    q=run_queries({"patents":data["patents"],"technical_literature":[
+        {"id":"L1","title":"sensor alarm device","keywords":["sensor","alarm"]}],
+        "queries":[{"type":"number","number":"CN118123456B"},
+                   {"type":"topic","keywords":["sensor","alarm"],"ipc":[]},
+                   {"type":"number","number":"CN999999999A"}]})
+    assert q[0]["hit_count"]>=1 and any(m["match"]=="exact_normalized" for h in q[0]["hits"] for m in h["matched"])
+    assert q[2]["hit_count"]==0 and "未覆盖" in q[2]["zero_hit_meaning"]
+    ls=legal_status_table({"patents":[{"id":"P9","number":"CN118123456A","legal_status":{"status":"有效"}}]})
+    assert ls[0]["status"]=="unknown" and ls[0]["reported_status_unverified"]=="有效"
+    ag=authorization_grading({"sources":[{"name":"USPTO","license":"official public"},{"name":"商业库","license":""}]})
+    assert [r["grade"] for r in ag]==["green","red"]
+    cv=claim_versions({"patents":[{"id":"P1","claim_versions":[
+        {"version":"WO OCR","claims":[{"no":1,"text":"x"}],"ocr_boundary":"与下一件合并"}]}]})
+    assert cv[0]["equal_scope_assumed"] is False and cv[0]["versions"][0]["ocr_boundary"]
     print("OK patent_tools self-test passed")
 
 if __name__ == "__main__":
