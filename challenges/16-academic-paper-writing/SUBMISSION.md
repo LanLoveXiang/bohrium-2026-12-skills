@@ -11,3 +11,6 @@
 ## 好效果
 
 作者拿到即可逐条核对与修改；审稿人视角的常见退稿点（主张无据、摘要与正文不一致、方法不可复现）在投稿前被系统拦截。
+
+### 本轮迭代记录（首轮终分 63.33，目标 ≥75）
+发现的错位：首版把任务窄化为"整篇 IMRaD 生成"，且明确排除润色/翻译，与题面"生成、改写、校对、格式、引用、双语或结构化写作"冲突；缺引用逐条核验、材料索引、声明字段、修改留痕，脚本只查章节结构、不查数值漂移与引用对账。改动：SKILL.md 头部新增平台执行协议（先判动作类型、强制交付表 paper/claim_evidence_table/citation_check/material_index/structure_report/change_log/result、脚本确切命令实跑、声明五类逐项交代）；正文修正触发边界；rules.md 新增动作判定表、引用核验 A–D 分级、数值/图表三向对齐、完整性与可编辑性；脚本新增 abstract_only_numbers、citation_check、figure_table_check、declarations_present 并扩充 --self-test。本地验证：`paper_structure_check.py --self-test` 通过（含摘要独有数值、引用无条目/未引用条目、声明缺失的构造用例）。未做平台重跑，不预估新分数。

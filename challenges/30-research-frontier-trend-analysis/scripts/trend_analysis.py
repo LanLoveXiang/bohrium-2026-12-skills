@@ -11,17 +11,42 @@ import argparse, json, sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-RULE_VERSION = "trend-analysis-v1"
+RULE_VERSION = "trend-analysis-v2-small-corpus-guard"
 
 
 def from_records(records):
     totals, topics = Counter(), defaultdict(Counter)
     for r in records:
+        if r.get("year") is None:
+            continue  # counted in corpus_summary, never invent a year
         y = str(r["year"])
         totals[y] += 1
-        for t in r.get("topics", []):
+        for t in r.get("topics") or []:
             topics[t][y] += 1
     return dict(totals), {t: dict(c) for t, c in topics.items()}
+
+def corpus_summary(data):
+    records = data.get("records") or []
+    if not records:
+        totals = data.get("yearly_totals") or {}
+        return {"n_records": sum(int(v) for v in totals.values()),
+                "small_corpus": sum(int(v) for v in totals.values()) < 30}
+    ids = [str(r.get("id")) for r in records if r.get("id") is not None]
+    titles = Counter(str(r.get("title", "")).strip().lower()
+                     for r in records if r.get("title"))
+    dois = Counter(str(r.get("doi", "")).strip().lower()
+                   for r in records if r.get("doi"))
+    return {
+        "n_records": len(records),
+        "n_unique_ids": len(set(ids)) if ids else None,
+        "missing_year": sum(1 for r in records if r.get("year") is None),
+        "missing_topics": sum(1 for r in records if not r.get("topics")),
+        "duplicate_titles": [t for t, n in titles.items() if n > 1],
+        "duplicate_dois": [d for d, n in dois.items() if n > 1],
+        "small_corpus": len(records) < 30,
+        "warning": ("small corpus: counts are within-corpus description only; "
+                    "do not infer population trend/share/growth or global gaps"
+                    if len(records) < 30 else None)}
 
 
 def mean(xs):
@@ -101,8 +126,11 @@ def analyze(data):
             "yearly_totals": {str(y): totals[str(y)] for y in years},
             "grade_counts": dict(Counter(r["grade"] for r in results)),
             "topics": results,
+            "corpus_summary": corpus_summary(data),
             "note": "share denominator = yearly total records; growth_rate only "
-                    "when first-period mean >= 10 (small-base guard)"}
+                    "when first-period mean >= 10 (small-base guard); "
+                    "small corpora (<30 records) support bounded within-corpus "
+                    "comparison only, not population trend inference"}
 
 
 def to_markdown(res):
@@ -134,6 +162,14 @@ def self_test():
     rec = analyze({"records": [{"year": 2020, "topics": ["X"]},
                                {"year": 2021, "topics": ["X", "Y"]}]})
     assert rec["yearly_totals"] == {"2020": 1, "2021": 1}
+    # small-corpus guard: missing year kept, duplicates flagged, no crash
+    small = analyze({"records": [
+        {"id": "r1", "title": "Same", "year": 2022, "topics": ["A"]},
+        {"id": "r2", "title": "same", "year": None},
+        {"id": "r3", "title": "Other", "year": 2024, "topics": ["A"]}]})
+    cs = small["corpus_summary"]
+    assert cs["n_records"] == 3 and cs["missing_year"] == 1 and cs["small_corpus"]
+    assert cs["duplicate_titles"] == ["same"] and cs["warning"]
     print("OK trend_analysis self-test")
 
 

@@ -6,6 +6,10 @@
             "box_width_pt":120,"font_size_pt":9}, ...]
   glossary: [{"zh":"反应温度","en":"reaction temperature","forbidden_en":["reactive temperature"]}]
 检查:
+  0) 目标语言版本 target_language=zh|en|bilingual（默认 bilingual）：单语版不要求
+     另一语言齐全；en 版 final_text 含汉字、zh 版混入整句英文均为 language_leakage。
+     给定准确文本 expected_text 与成稿转录 final_text 逐字比对（仅空白归一化），
+     不一致即 exact_text_mismatch——成稿文字以给定文本为准，不得自行改译/删限定语；
   1) 中英对照完整性：zh/en 缺失、en 仍含汉字、zh 无汉字（疑似未译/串行）；
   2) 术语一致：zh 含术语表中文时 en 必须含规定译法（大小写不敏感），禁用译法出现即报错；
      同一 zh 对应多个不同 en 亦报错；
@@ -49,6 +53,7 @@ def est_width_pt(text, font_size_pt):
 def check(data):
     labels = data.get("labels", [])
     glossary = data.get("glossary", [])
+    target = str(data.get("target_language") or "bilingual").lower()
     issues, rows = [], []
     zh_to_en = {}
     for lab in labels:
@@ -57,9 +62,29 @@ def check(data):
         en = (lab.get("en") or "").strip()
         fs = float(lab.get("font_size_pt", 9))
         box = lab.get("box_width_pt")
-        if not zh:
+        expected = lab.get("expected_text")
+        final = lab.get("final_text")
+        if expected is not None and final is not None:
+            norm = lambda t: re.sub(r"\s+", " ", str(t)).strip()
+            if norm(expected) != norm(final):
+                issues.append({"label": lid, "type": "exact_text_mismatch",
+                               "expected_text": expected, "final_text": final,
+                               "note": "成稿与给定准确文本逐字不一致，改成稿，不改给定文本"})
+            if NUM.findall(str(expected)) != NUM.findall(str(final)):
+                issues.append({"label": lid, "type": "number_mismatch",
+                               "zh_numbers": NUM.findall(str(expected)),
+                               "en_numbers": NUM.findall(str(final)),
+                               "note": "数字与给定文本不一致"})
+        if final is not None:
+            if target == "en" and CJK.search(str(final)):
+                issues.append({"label": lid, "type": "language_leakage",
+                               "note": "目标为英文版但成稿含汉字"})
+            if target == "zh" and re.search(r"[A-Za-z]{4,}(?:\s+[A-Za-z]{3,}){2,}", str(final)):
+                issues.append({"label": lid, "type": "language_leakage",
+                               "note": "目标为中文版但成稿混入英文句子（缩写/符号除外，人工复核）"})
+        if target in ("zh", "bilingual") and not zh and expected is None:
             issues.append({"label": lid, "type": "missing_zh"})
-        if not en:
+        if target in ("en", "bilingual") and not en and expected is None:
             issues.append({"label": lid, "type": "missing_en",
                            "note": "双语图要求中英齐全；若该标签刻意只用一种语言须在交付说明中声明"})
         if en and CJK.search(en):
@@ -100,7 +125,8 @@ def check(data):
                                "max_font_size_pt": row["max_font_size_pt"],
                                "note": "宽度为字符系数估算，最终以目标排版软件实测为准"})
         rows.append(row)
-    return {"rule_version": RULE_VERSION, "label_count": len(labels),
+    return {"rule_version": RULE_VERSION, "target_language": target,
+            "label_count": len(labels),
             "issues": issues, "labels": rows,
             "width_model": "char-class em coefficients; estimate only"}
 
@@ -130,6 +156,8 @@ def run(inp, out_dir):
     (out / "bilingual_report.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     (out / "bilingual_labels.svg").write_text(to_svg(report["labels"]), encoding="utf-8")
+    (out / "label_check.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     return report
 
 
@@ -159,6 +187,13 @@ def self_test():
         run(str(inp), str(Path(td) / "out"))
         svg = (Path(td) / "out" / "bilingual_labels.svg").read_text(encoding="utf-8")
         assert "反应温度" in svg and "Reaction temperature" in svg
+    # single-language version: en-only must not demand zh; exact text enforced
+    rep_en = check({"target_language": "en", "labels": [
+        {"id": "a", "expected_text": "Conversion (%)", "final_text": "Conversion (%)"},
+        {"id": "b", "expected_text": "Yield (%)", "final_text": "产率 (%)"}]})
+    t_en = {(i["label"], i["type"]) for i in rep_en["issues"]}
+    assert ("a", "missing_zh") not in t_en and ("a", "exact_text_mismatch") not in t_en
+    assert ("b", "exact_text_mismatch") in t_en and ("b", "language_leakage") in t_en
     print("bilingual_check self-test OK")
 
 

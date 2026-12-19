@@ -9,7 +9,11 @@ Input JSON schema (all fields optional in file, missing ones are reported):
               "columns": [str], "rows": [[cell, ...]]}],
   "figures": [{"id": str, "caption": str, "page": int}],
   "references": [{"id": str, "raw": str, "year": int, "doi": str}],
-  "citations_in_text": [str]          // reference ids cited in body text
+  "citations_in_text": [str],         // reference ids cited in body text
+  "affiliations": [str], "keywords": [str],
+  "equations": [{"id": str, "page": int, "latex_or_text": str}],
+  "footnotes": [{"id": str, "page": int, "text": str, "anchor": str}],
+  "total_pages": int, "pages_covered": [int]
 }
 Usage: python3 validate_extraction.py input.json [--out report.json] [--strict]
        python3 validate_extraction.py --self-test
@@ -138,11 +142,52 @@ def validate(doc):
             issues.append(issue("warning", "reference_never_cited", "references",
                                 f"参考文献 [{rid}] 未被正文引用（或引用标记抽取丢失）"))
 
+
+    # --- coverage / equations / footnotes / garble (warnings: absence may be genuine) ---
+    for f in ("affiliations", "keywords", "equations", "footnotes"):
+        if f not in doc:
+            issues.append(issue("warning", "coverage_field_absent", f"$.{f}",
+                                f"未登记 {f}: 原文确无须在 parse_notes 声明, 有则补抽"))
+    for i, eq in enumerate(doc.get("equations") or []):
+        loc = f"equations[{i}]"
+        if not isinstance(eq, dict) or not (eq.get("latex_or_text") or "").strip():
+            issues.append(issue("error", "equation_empty", loc, "公式条目缺转写内容"))
+        elif eq.get("page") is None:
+            issues.append(issue("warning", "missing_page", loc, "公式缺页码定位"))
+        if isinstance(eq, dict) and not eq.get("id"):
+            issues.append(issue("warning", "equation_no_number", loc,
+                                "公式无编号: 原文无编号须注明, 有编号漏抽须补"))
+    for i, fn in enumerate(doc.get("footnotes") or []):
+        if not isinstance(fn, dict) or not (fn.get("text") or "").strip():
+            issues.append(issue("warning", "footnote_empty", f"footnotes[{i}]", "脚注条目为空"))
+        elif fn.get("page") is None:
+            issues.append(issue("warning", "missing_page", f"footnotes[{i}]", "脚注缺页码定位"))
+    total_pages, covered = doc.get("total_pages"), doc.get("pages_covered")
+    if isinstance(total_pages, int) and total_pages > 0:
+        if not covered:
+            issues.append(issue("warning", "page_coverage_undeclared", "$.pages_covered",
+                                f"总页数 {total_pages} 但未声明已解析页清单"))
+        else:
+            missing_pages = sorted(set(range(1, total_pages + 1)) - set(covered))
+            if missing_pages:
+                issues.append(issue("error", "pages_not_covered", "$.pages_covered",
+                                    f"未解析页: {missing_pages} (逐页说明或补解析)"))
+    def _garble(obj, loc):
+        if isinstance(obj, str) and ("\ufffd" in obj or "(cid:" in obj):
+            issues.append(issue("warning", "garbled_text", loc,
+                                "含替换字符/cid 乱码: 回渲染页核对或标注未可靠提取"))
+        elif isinstance(obj, dict):
+            for k, v in obj.items(): _garble(v, f"{loc}.{k}")
+        elif isinstance(obj, list):
+            for j, v in enumerate(obj): _garble(v, f"{loc}[{j}]")
+    _garble({k: doc.get(k) for k in ("title", "abstract", "sections")}, "$")
+
     errors = [i for i in issues if i["level"] == "error"]
     return {"ok": not errors,
             "counts": {"sections": len(sections), "tables": len(doc.get("tables") or []),
                        "figures": len(doc.get("figures") or []), "references": len(refs),
-                       "citations_in_text": len(cited),
+                       "citations_in_text": len(cited), "equations": len(doc.get("equations") or []),
+                       "footnotes": len(doc.get("footnotes") or []),
                        "errors": len(errors), "warnings": len(issues) - len(errors)},
             "issues": issues}
 
@@ -154,7 +199,9 @@ def self_test():
             "tables": [{"id": "Table 1", "caption": "c", "page": 2,
                         "columns": ["a", "b"], "rows": [[1, 2]]}],
             "figures": [], "references": [{"id": "1", "raw": "A 2020", "year": 2020}],
-            "citations_in_text": ["1"]}
+            "citations_in_text": ["1"], "affiliations": ["U"], "keywords": ["k"],
+            "equations": [{"id": "(1)", "page": 2, "latex_or_text": "E=mc^2"}],
+            "footnotes": [], "total_pages": 2, "pages_covered": [1, 2]}
     r = validate(good)
     assert r["ok"] and r["counts"]["errors"] == 0, r
     bad = {"title": "", "sections": [{"level": 1, "heading": "A", "page": 3, "text": ""},
@@ -169,6 +216,9 @@ def self_test():
                      "citation_without_reference", "reference_never_cited"):
         assert expected in codes, (expected, codes)
     assert validate("nope")["ok"] is False
+    cov = validate({**good, "pages_covered": [1], "equations": [{"page": 1, "latex_or_text": ""}]})
+    ccodes = {i["code"] for i in cov["issues"]}
+    assert "pages_not_covered" in ccodes and "equation_empty" in ccodes, ccodes
     print("self-test OK: validate_extraction")
 
 

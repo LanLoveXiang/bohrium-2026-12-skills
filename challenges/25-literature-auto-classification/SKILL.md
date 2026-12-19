@@ -3,11 +3,36 @@ name: literature-auto-classification
 description: 用关键词与元数据打分规则引擎对文献批量多标签分类并输出置信度与待人工队列时使用。
 ---
 
+## 平台执行协议（Harbor 固定案例，最高优先级，先于下文一切通用流程）
+
+本题实际输入是**真实文件资料库修复**（组织方 workorder：actual document library，含真实文件、别名、行政版本说明、元数据、搜索/问题与实际恢复/索引操作），不是给一串元数据条目贴标签。只交分类建议清单、不动文件、不建索引 = 未完成。分类打分只是其中一步；目录归属、规范命名、去重与版本区分、实际整理、操作日志、索引、回答搜索问题都要真实完成。
+
+1. **盘点输入**：`ls -R /input`，读 `/input/case.json`（取 `case_id` 与 `output_contract` 全部字段）与 task.md，逐个打开实际文件与说明（别名表、行政版本说明、已有元数据、搜索/问题清单逐条登记）。先分清：哪些是待整理文件、哪些是规则/说明文件、哪些问题需要用整理后的索引回答。
+2. **先落骨架**：立即写 `/app/output/result.json` 骨架——case_id 原样回填、output_contract 全部字段占位、`status:"partial"`，增量回填。
+3. **强制交付表**（逐项产出到 `/app/output/`，缺一不可）：
+   | 文件 | 内容硬要求 |
+   |---|---|
+   | `library/`（整理后目录） | 实际复制整理后的文件：按目录层级（类型/主题/年份，以案例规则为准）归位、规范命名；原件不删、不覆盖；重复副本进 `library/_duplicates/` 留档 |
+   | `manifest.json` | 脚本实跑清单：每文件原路径、哈希、大小、类型、可读性、提案名、重复组、同名冲突 |
+   | `index.json` + `index.csv` | 可检索索引：每文件一行——原路径、整理后路径、标题、作者、年份、期刊/来源、DOI、类型、标签、版本关系（预印本/正式版/补充材料/修订版/别名指向）、哈希；字段无出处写 null 并标 missing，绝不编造作者/年份/DOI |
+   | `classification.json` + `classification.md` | 标签打分结果（每标签命中词+字段证据、置信度、待人工队列及原因） |
+   | `operation_log.json` | 每步操作：op/src/dest/sha256/verified、跳过与失败及原因；据此可回滚（删 dest 即恢复，原件未动） |
+   | `result.json` | 见第 7 步；案例中的搜索/问题逐条在此（或 `answers.md`）用索引回答并标注命中文件路径 |
+4. **证据锚定**：每个文件的归属、标签、命名、版本判断都锚定可核对证据——文件内文本（标题页/首页/元数据字段）、别名表条目、版本说明原文、哈希相等关系，逐条写入 index 的 evidence 字段。只凭文件名关键词猜类别、凭空补元数据，一律禁止；证据不足的文件进待人工队列并写明缺什么。
+5. **脚本实跑**（两条都实际运行，输出纳入 result.json 的 evidence）：
+   `python3 /skills/weekly-skill/scripts/library_audit.py --root /input --out /app/output/manifest.json --apply-to /app/output/library`
+   （--root 指向案例实际文件目录；若 /input 含说明文件，先把待整理文件清单核对后再决定 root 或在 manifest 中标注说明文件不入 library。脚本按类型分目录复制，之后按案例目录规则/标签再归位并把每步追加进 operation_log.json。）
+   `python3 /skills/weekly-skill/scripts/classify.py --input /app/work/classify_input.json --output /app/output/classification.json --markdown /app/output/classification.md`
+   （classify_input 由盘点出的真实标题/摘要/关键词与案例类目组装；案例未给类目时按文件实际主题建类目表并在 classification.md 声明类目来源。）
+   脚本失败记录命令与报错、降级人工处置并在 log 声明，不得假装跑过。
+6. **去重与版本写死**：哈希相同=重复下载，保留一份、其余归档不删；同名不同哈希=同名冲突，按版本说明/内容区分预印本、正式版、补充材料、修订版，命名加版本后缀或哈希后缀，绝不覆盖；别名指向同一文件时索引中合并为一条并保留全部别名。损坏、加密、扫描件无文本层、乱码、权限不足逐一登记处置（跳过/降级/待人工），不把未完成写成完成。重跑幂等：同哈希目标已存在则跳过。
+7. **自检收尾**：总数闭合对账——输入文件数 = library 内唯一文件数 + 重复归档数 + 跳过/失败数，数字写进 result.json；对照 output_contract 逐字段核对；搜索/问题逐条已答或声明索引中无此项。最后 `ls -la /app/output` 并 `ls -R /app/output/library` 确认必交文件与整理后目录真实存在，缺失补产后才结束。status 仅当对账闭合、无未声明失败时写 completed，否则 partial。
+
 # 文献与资料自动分类
 
 ## 触发 / 不触发
-- 触发：有一批文献/资料条目（题名、摘要、关键词、年份、期刊、类型等元数据）和一套分类体系（学科、主题、方法、用途等），要求批量归类、多标签、或把低置信条目挑出来人工复核。
-- 不触发：整理文件夹命名与去重（资料库管理）；按纳入排除标准筛文献做综述（系统综述）；对单篇文献做质量评价。分类体系本身不存在、需从零构建分类法时，先与用户确认类目与定义，再进入本流程，不自行发明类目冒充用户体系。
+- 触发：真实文件资料库待整理（分类、标签、规范命名、去重、版本区分、批量归位、建索引、按索引回答搜索问题），或一批文献条目需批量归类/多标签/挑低置信人工复核。**文件夹命名、去重、实际移动复制属于本 Skill 核心**，不得只交建议清单。
+- 不触发：按纳入排除标准筛文献做综述（系统综述）；对单篇文献做质量评价；单篇精读/全文翻译/文献检索发现。分类体系本身不存在、需从零构建分类法时，先与用户确认类目与定义，再进入本流程，不自行发明类目冒充用户体系。
 - 相邻区分：分类是“属于哪类”，筛选是“要不要”，排序是“谁更重要”；三者输出不可互相替代。
 
 ## 输入盘点
@@ -15,7 +40,7 @@ description: 用关键词与元数据打分规则引擎对文献批量多标签�
 
 ## 执行步骤
 1. 冻结类目表：每类写定义、纳入信号词、排除信号词、元数据规则（期刊/类型/年份），版本化记录。
-2. 把条目与类目整理为脚本输入 JSON，运行 `python3 scripts/classify.py --input in.json --output out.json --markdown out.md`。
+2. 先实跑盘点与实际整理：`python3 /skills/weekly-skill/scripts/library_audit.py --root <案例文件目录> --out /app/output/manifest.json --apply-to /app/output/library`；再把条目与类目整理为脚本输入 JSON，运行 `python3 /skills/weekly-skill/scripts/classify.py --input /app/work/classify_input.json --output /app/output/classification.json --markdown /app/output/classification.md`。
 3. 脚本按字段加权打分（题名>关键词>摘要，元数据规则加减分），输出每条的多标签、每类得分、命中证据（词+字段）、置信度等级与是否进待人工队列及原因。
 4. 复核队列：无命中、第一名与第二名分差过小、仅靠单个弱词命中、元数据与文本信号冲突的条目逐条人工判定，判定结果回填并注明人工改判。
 5. 抽查高置信条目（建议每类至少抽 3 条或 5%），发现系统性误判（如某词多义）时修类目词表并整批重跑，不只改抽查到的几条。
@@ -35,7 +60,7 @@ description: 用关键词与元数据打分规则引擎对文献批量多标签�
 字段缺失、语言混杂（中英文词表需双份）、类目重叠定义、条目本身跨学科时，标注并优先进人工队列或多标签，不强行单选。无摘要且题名含糊的条目置信度封顶为中。词表未覆盖的新术语导致未分类时，列出高频未命中词供扩词表，不静默丢弃。
 
 ## 输出契约
-输出：`classification.md`（每类清单+待人工队列+汇总）、`classification.json`（脚本原始结果）、`result.json`。result.json：case_id 原样回填、result（总条数/每类计数/多标签数/待人工数/未分类数）、evidence（抽样条目的标签与命中词定位到字段）、status、uncertainties、artifacts、log（含类目版本与阈值）。
+输出（全部在 /app/output/，见平台执行协议强制交付表）：library/ 整理后目录、manifest.json、index.json+index.csv、classification.json+classification.md、operation_log.json、result.json（搜索/问题逐条作答）。result.json：case_id 原样回填、result（总条数/每类计数/多标签数/待人工数/未分类数）、evidence（抽样条目的标签与命中词定位到字段）、status、uncertainties、artifacts、log（含类目版本与阈值）。
 
 ## 禁止事项
 禁止无证据归类；禁止把低置信条目硬塞进最高分类；禁止用“其他”类吞掉未分类而不报告；禁止改动用户类目定义而不声明；禁止把脚本置信度说成准确率；禁止覆盖已有人工标签而不留改判记录。

@@ -161,6 +161,40 @@ def validate(fig):
             "issues": issues, "uncertainty_annotations": annotations}
 
 
+def validate_table(tab, idx):
+    issues=[]; loc=f"tables[{idx}]"
+    if not isinstance(tab,dict): return [issue("error","table_not_object",loc,"表条目不是对象")]
+    if not tab.get("table_id"): issues.append(issue("error","missing_table_id",loc,"缺 table_id(原表编号)"))
+    if not (tab.get("caption") or "").strip(): issues.append(issue("warning","table_missing_caption",loc,"缺表题/表注:单位与脚注常只在表注"))
+    cols=tab.get("columns") or []
+    if not cols: issues.append(issue("error","table_no_columns",loc,"未登记列名(含单位)"))
+    rows=tab.get("rows") or []
+    if not rows: issues.append(issue("error","table_no_rows",loc,"未转录任何数据行"))
+    for ri,row in enumerate(rows):
+        if isinstance(row,(list,tuple)) and cols and len(row)!=len(cols):
+            issues.append(issue("error","table_ragged_row",f"{loc}.rows[{ri}]",f"行有{len(row)}格,列定义{len(cols)}列,疑漏格/合并单元格未展开"))
+        cells=row.values() if isinstance(row,dict) else (row if isinstance(row,(list,tuple)) else [])
+        for ci,c in enumerate(cells):
+            if c is None or (isinstance(c,str) and c.strip() in ("","?","待填","未填")):
+                issues.append(issue("warning","table_empty_cell",f"{loc}.rows[{ri}]",f"第{ci}格为空/占位:原文确为空须写 null 并在脚注说明,不得猜填"))
+    if tab.get("footnotes") is None: issues.append(issue("warning","table_no_footnotes_field",loc,"未登记脚注字段(无脚注须显式写 [])"))
+    return issues
+
+def validate_payload(data):
+    """接受单图对象,或 {figures:[...],tables:[...],missing_figures:[...]}。"""
+    if isinstance(data,dict) and ("figures" in data or "tables" in data):
+        figs=[validate(f) for f in data.get("figures") or []]
+        t_issues=[]
+        for i,t in enumerate(data.get("tables") or []): t_issues+=validate_table(t,i)
+        if not (data.get("figures") or []): t_issues.append(issue("error","no_figures","$.figures","未解析任何原图"))
+        if data.get("tables") is None: t_issues.append(issue("warning","tables_field_absent","$.tables","未交代表格字段:全部原表为必做,无表须显式写 [] 并说明"))
+        errors=sum(f["counts"].get("errors",0) for f in figs)+sum(1 for i in t_issues if i["level"]=="error")
+        return {"ok":errors==0,"figures":figs,"table_issues":t_issues,
+                "counts":{"figures":len(figs),"tables":len(data.get("tables") or []),
+                          "points":sum(f["counts"].get("points",0) for f in figs),"errors":errors},
+                "missing_figures_declared":data.get("missing_figures") or []}
+    return validate(data)
+
 def self_test():
     good = {"figure_id": "Fig. 1", "type": "line", "caption": "c",
             "axes": {"x": {"label": "Time", "unit": "h", "scale": "linear", "min": 0, "max": 10},
@@ -184,6 +218,11 @@ def self_test():
                      "log_point_nonpositive", "high_reading_uncertainty",
                      "point_no_uncertainty", "point_no_error_value", "missing_caption"):
         assert expected in codes, (expected, codes)
+    payload={"figures":[good],"tables":[{"table_id":"Table 1","caption":"基线特征","columns":["组别","n"],
+      "rows":[["A",10],["B"]],"footnotes":[]}],"missing_figures":["Fig. 3 仅有图注,未给像素"]}
+    pr=validate_payload(payload)
+    assert pr["counts"]["tables"]==1 and any(i["code"]=="table_ragged_row" for i in pr["table_issues"]), pr
+    assert pr["missing_figures_declared"], pr
     print("self-test OK: check_figure_reading")
 
 
@@ -199,7 +238,7 @@ def main(argv=None):
     if not a.input:
         p.error("需要输入 JSON 路径，或使用 --self-test")
     with open(a.input, encoding="utf-8") as f:
-        report = validate(json.load(f))
+        report = validate_payload(json.load(f))
     text = json.dumps(report, ensure_ascii=False, indent=2)
     if a.out:
         with open(a.out, "w", encoding="utf-8") as f:

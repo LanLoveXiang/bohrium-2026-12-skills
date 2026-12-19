@@ -10,3 +10,8 @@
 好效果:下游分析者敢用这份数据;复核者能从快照+日志重演清洗全过程。
 
 本包的增益机制:确定性脚本(scripts/data_cleaning.py,标准库实现,--self-test 自带断言)把可复算部分固定下来;判断规则(references/rules.md)把口径写成可执行条文;输出契约要求每条结论有证据定位与不确定性声明。对照无 Skill 的自由发挥,差异在于覆盖完整性、数字可复算与异常不静默。
+
+### 本轮迭代记录（首轮终分 62.67，目标 ≥75）
+发现的错位：首版按「原始实验 CSV 清洗」设计（类型推断、IQR 异常、均值填补讨论、整行判重），与组织方 revision2 实际输入不符——实际是已发表聚合表转录 + 注入的存储/编码故障 + 数据字典 + 逐指标单位/QC 规则 + 明确清洗工单，且明示不推断总体统计、不插补缺失/无效值、无 quality-gold.md 运行时文件。首版脚本还不产出 cleaned.csv、无主键/近似重复、无 QC 范围与单位换算、无编码故障识别、报告与清洗表无一致性自检，路径写法为相对路径。
+改动：SKILL.md 新增平台执行协议（盘点 /input、result.json 骨架先行、工单为最高权威、确切脚本命令、必交文件验证与 output_contract 自检）与 12 行强制结构化交付表；触发/输入/步骤/输出契约/禁止事项按聚合表+工单重写；references/rules.md 新增故障处置表与一致性自检；scripts/data_cleaning.py 扩展全半角/Unicode 规范化、乱码标记、语义标记（检出限/范围/百分比）、逐指标 QC（源单位判定）、工单单位换算逐格日志、主键与近似重复、quality_report 与 consistency_check、--rules/--cleaned-csv 参数与编码/分隔符容错，规则版本升为 cleaning-rules-2.0-aggregate-workorder。
+本地验证：`data_cleaning.py --self-test` 通过（含新增聚合/工单路径断言：QC 越界、近似重复、乱码、检出限语义、缺失不插补）；用 examples/input.csv 实跑 --csv/--output/--cleaned-csv 成功，cleaned.csv 与一致性检查输出核对无误。未提交 Bohrium、未做平台复跑，新分数未知。
