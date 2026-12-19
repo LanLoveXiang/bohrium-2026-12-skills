@@ -25,3 +25,31 @@
 
 ## 证据要求
 每式定位到式号与页码；符号定义注明出处；量纲核查逐式留痕（两侧量纲、宗量检查）；推导步骤编号并回指所用定义与公式。formula_report.json 原样保留，人工修正的转写在 notes 中列「原转写 → 修正 → 依据」。
+
+## MathML/XML 分支（publisher-source.xml / source-formulas.xml）
+11. **结构为准**：转写 LaTeX 时以 MathML 层级为准——mfrac 定分子分母、msup/msub/msubsup 定上下标归属、msqrt/mroot 定根号范围、mtable 定矩阵行列、munder/mover 定求和/极限上下限。扁平文本只作对照，禁止按扁平文本猜括号层级。
+12. **计数对账**：每式转写后数 \frac、^、_、\sqrt 个数，与脚本骨架 `structure_counts` 对账；不一致逐项回节点核，差异与处置写进交付表「结构核对」列。来源 ID 原样保留为 source_id，evidence locator 用来源 ID + 文件名。
+13. **目录非答案**：source-formulas.xml 是公式节点子集，不含推导与变量定义；变量定义回 publisher-source.xml 正文/符号表找，找不到按未定义处置，不从公式本身反推定义。
+
+## 变量来源三分类与取值范围
+14. 每符号 `source_type` 必填：`original`（原文明确定义，附片段）、`inferred`（上下文推断，写推断链）、`common_knowledge`（常识补充，脚本 warning，交付表单独标注）。三类混写视为讲不清。原文给取值范围/适用区间时一并登记（如 0<x<1、T>T_c），未给写「未报告」，不默认全域成立。
+
+## 数值复算阈值（算得回）
+15. **容差**：默认相对容差 1e-6（精确代入）；原文只给 2–3 位有效数字时容差放宽到末位半个单位量级并在 note 写明（如预期 3.14 用 tolerance_rel=0.005）。超差判定顺序：先查符号（正负/指数符号）、再查单位换算（SI 前缀、eV/J、°/rad）、再查数量级（10 的幂次），最后才怀疑原文数值；排查过程留痕。
+16. **代入纪律**：代入值必须有出处（原文表/正文/常数表），expression 只用已定义符号；缺值报 cannot_compute 并列缺哪个量，禁止填 0/1 凑算。复算结论写成立范围（在何参数区间复算通过），不外推。
+
+## 推导依赖与边界
+17. 跨公式引用建依赖清单：式 B 用了式 A 的结果/近似时登记「B ← A（所用结论+条件）」；A 的近似条件自动成为 B 的边界条件，交付时随 B 一起写。材料只给公式不给推导链时，只登记可确认的依赖与符号一致性，推导列写「原文未报告推导」，不编造中间步。
+
+## 异常处置表
+| 情形 | 处置 | status |
+|---|---|---|
+| 无公式表示/无可复算数据（缺失分支） | 只核明确指标与条件，推导/复算报 insufficient_evidence，列缺什么 | partial |
+| 公式截断/图像模糊、符号严重歧义 | 逐式标存疑字符与候选读法，不选定；其余式照常交付 | partial |
+| 单位缺失 | 量纲列写未报告，宗量检查标 manual 待核，不默认 SI | 不降级但进 uncertainties |
+| 代入无解/缺值 | cannot_compute + 缺量清单，不填 0 | partial（若为核心式） |
+| XML 节点与正文公式不一致 | 双登记并标冲突，以节点结构为准转写、冲突进 uncertainties | partial |
+| 权限不足/文件不可读 | 登记文件名与错误，已读部分先交付 | blocked/partial |
+
+## 复核入口
+复跑：`python3 /skills/weekly-skill/scripts/check_formula.py --self-test` 验脚本；对交付输入复跑主命令应得同一 formula_report.json。人工复核顺序：交付表结构核对列 → 变量表 source_type 与定位 → numeric_results 相对误差 → dimension_checklist manual 项记录。

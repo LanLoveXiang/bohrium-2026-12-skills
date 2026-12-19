@@ -43,5 +43,47 @@
   ],
   "query_terms": [
     "gamma"
+  ],
+  "reference_graph": {
+    "edges": [
+      {
+        "from": "G1",
+        "to": "G2"
+      },
+      {
+        "from": "G1",
+        "to": "G3"
+      }
+    ]
+  },
+  "iterations": [
+    {
+      "iteration": 1,
+      "query": "gamma OR beta",
+      "source": "PubMed",
+      "retrieved": [
+        {
+          "id": "S1",
+          "doi": "10.1/a",
+          "title": "Alpha study",
+          "source": "PubMed",
+          "import_state": "new"
+        }
+      ]
+    },
+    {
+      "iteration": 2,
+      "query": "old-term",
+      "source": "Embase",
+      "retrieved": [
+        {
+          "id": "S3",
+          "doi": "10.1/c",
+          "title": "Gamma study",
+          "source": "Embase",
+          "import_state": "new"
+        }
+      ]
+    }
   ]
 }

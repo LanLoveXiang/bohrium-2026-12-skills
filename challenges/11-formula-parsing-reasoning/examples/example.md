@@ -16,3 +16,5 @@ Eq. (1) 结构与符号齐全；脚本对 Eq. (2) 应报 undefined_symbols（A�
 
 ## 处置原则
 先按 SKILL.md 盘点与登记，再跑脚本；报告中的 error 逐条回原始材料修正后复跑，无法修正的写入 result.json 的 uncertainties 并下调 status，不改报告本身。
+
+迭代补充：Eq. (1) 输入含 `numeric_checks` 示例（自造数值 m=2、c=3、预期 18），脚本复算应为 pass；XML 案例先跑 `python3 /skills/weekly-skill/scripts/check_formula.py --mathml <source-formulas.xml>` 抽骨架再转写。

@@ -2,14 +2,16 @@
 
 ## 好任务
 
-编辑面对 AI 特征明显的稿件，需要公正、可辩护的判断：到底是语言问题还是诚信问题，处理尺度如何拿捏。
+面向科研编辑的语境判别任务：确定性脚本已圈出疑似 AI 式表达候选（比较句、编号结构、强调语等），本 Skill 逐项判断每个候选在当前语境中是否真的构成编辑问题，仅二选一输出「应修改」或「应保留」，并给出语境功能、可回查原文依据与处理方向。适用对象是带候选锚点的完整原稿（Word 高亮/锚点）+ 脚本候选清单 + 作者编辑范围与锁定要求。明确不处理：改写原文去 AI 腔、判定作者是否使用 AI 工具、候选范围之外的全文润色、学术不端取证。值得做的原因：形式命中不等于编辑问题，误判会删掉承担定义、方法顺序、适用条件、否定范围与证据边界的正常学术表达（严重误伤），或放行无信息包装；把「命中形式」与「应该修改」分开是编辑复核的核心判断。
 
 ## 好作品
 
-评估报告 + 量表定级：筛查信号与实质证据分离，逐项证据定位，未核查项明示，处理建议与证据强度匹配。
+入口 SKILL.md 含「平台执行协议」：先 `ls -R /input` 盘点材料并登记候选总数，result.json 骨架先落盘 /app/output（save early），逐候选强制六字段交付表（candidate_id/feature/verdict/context_function/evidence/handling），每条判断以原文摘录+定位锚定；交付前实际运行 `python3 /skills/weekly-skill/scripts/editorial_assessment.py --input /app/work/candidates.json` 做覆盖与字段校验，输出存 coverage_check.json 并纳入 evidence；再做二轮对抗复核与同类一致性检查，必交文件逐项验证，最后对照 output_contract 自检且 JSON 可解析。判断核心是 references/rules.md 的三问判别法（语境功能/信息损失/纯包装）+ 判定阈值与决胜规则（删除测试、邻句增量、支撑回查、限定方向、编号真实性、处方升级）+ 常见形式分语境判定表、体裁要点、handling 模板、严重误伤红线与异常处置表。脚本只查覆盖与格式（缺项/重复/多余/verdict 二值/字段非空，另对 evidence 过短、context_function 与 feature 雷同、handling 未写保护/清理对象、全同 verdict 给警告），不代替语境判断。复用到新案例只需换候选清单与原稿，字段与流程不变；体裁、作者范围、锁定要求可配置。
 
 ## 好效果
 
-避免两种错误：把文体问题上升为诚信指控伤害作者，或把虚构引用当语言问题放行损害期刊信誉。
+自造示例（examples/，非正式案例）验证：两项候选一应修改一应保留，脚本校验 ok=true、verdict_counts 各 1；脚本 --self-test 覆盖合格表、缺项+非二值 verdict+空字段的坏表、以及全同 verdict/evidence 过短等警告路径。只写实际做过的验证，不编造分数；平台固定案例（C01—C03）效果待复跑。已知限制：锚点在原稿定位失败时只能按清单上下文判并声明；语境功能判断依赖模型读懂更远上下文，挑战型材料（命题/伦理/框架横跨）仍可能误判，故协议要求对抗复核与存疑进 uncertainties；脚本不校验语义正确性。
 
 迭代记录（2026-12-19）：对照题面发现旧版以「严重度定级」为中心，与本题「逐候选二元判应修改/应保留、不改写、不扩大范围」错位，本轮整体对齐：SKILL.md 新增「平台执行协议」并重写正文为逐候选六字段交付表（candidate_id/feature/verdict/context_function/evidence/handling）+三问判别；references/rules.md 重写为三问判别法、常见形式分语境判定表、体裁要点、handling 模板、严重误伤红线与异常处置表；scripts/editorial_assessment.py 改为候选覆盖与字段校验器（缺项/重复/多余/verdict 二值/字段非空），examples 同步更新。自测：脚本 --self-test 通过，示例输入校验 ok=true；shared/validate.py --run-scripts --only=09,19,33 通过（3 包 0 错误 0 警告）。未编造新分数，效果待平台复跑。
+
+迭代记录（2026-12-19，本批再强化）：在纠偏版上补强——SKILL.md 平台执行协议补 `ls -R /input` 盘点、脚本确切命令（/skills/weekly-skill/scripts/editorial_assessment.py）、二轮对抗复核与同类一致性检查、全同 verdict 重审触发、必交文件清单逐项验证、Word 高亮读取方法（python-docx 或标准库解 document.xml）；references/rules.md 新增判定阈值与决胜规则（删除/邻句增量/支撑回查/限定方向/编号真实性/处方升级/比例自检）与 evidence 锚定格式；脚本新增警告类检查（evidence 过短、context_function 与 feature 雷同、handling 未写保护/清理对象、全同 verdict）并扩充 --self-test；SUBMISSION.md 三段按题面重写（旧三段仍是定级口径，与纠偏版不一致）。验证：脚本 --self-test 与示例输入实跑（见本批报告），未编造分数，效果待平台复跑。

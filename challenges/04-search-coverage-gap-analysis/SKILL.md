@@ -9,18 +9,31 @@ description: 以独立参考集为分母计算检索覆盖率、逐条归因漏�
 
 评分核心：完成「算覆盖—列漏检—做补检」闭环，且覆盖率分子分母来自可核对的独立参考集。禁止以检索结果定义分母、禁止把未命中当不相关划掉、禁止归因泛泛、禁止补检空转后宣称遗漏下降。
 
-1. **先盘点材料**：读 `/input/case.json` 与材料目录，登记参考集（来源 provenance、独立性、版本）、检出集（每条来源）、查询式与检索字段/时间窗记录、诊断信息；参考集不独立时停止报覆盖率并说明同义反复。
-2. **Save early**：盘点后立即写 `/app/output/result.json` 骨架（case_id、result、evidence、status、uncertainties），命中矩阵逐条增量填入。
-3. **先建命中矩阵**：参考集去重冻结后逐条判定命中状态（标识符匹配优先，标题+作者+年份近似匹配须标注待人工裁决），每条漏检必须指认具体原因：哪一次查询、哪一个字段、哪一个来源、哪条限定造成的；证据不足写 unknown 并列待补查项，不猜。
-4. **脚本调用**：矩阵整理为 input.json 后运行 `python3 /skills/weekly-skill/scripts/coverage_gap.py input.json output.json`（路径不存在时在 Skill 目录内定位），把总覆盖率、来源级覆盖率、漏检归因纳入 evidence；补检后以**同一分母**重跑脚本复算。脚本失败时记录原因并手工逐条复算，不得跳过复算。
-5. **补检必须定向**：按漏检类别设计新查询/新来源（补同义词、放宽字段、扩时间窗、换来源库），逐条记录新增查询式与新增命中；补检无新增命中时如实报告边际收益为零与残余遗漏，不宣称改善。停止规则见 rules.md。
-6. **结束前自检**：①分母=参考集去重后条数、公式写明；②参考集每条都有命中状态，无一条被划掉；③每条漏检有类别+证据或 unknown；④补检前后同分母复算、参考集外新文献未进分子；⑤残余遗漏清单完整保留；⑥result.json 可解析。
+案例形态（组织方修订）：真实科学文档 + Crossref/EuropePMC/出版商的真实响应记录 + 保留的参考文献图谱（reference graph）+ 明确的查询/参考集/迭代/质量流程 + 组织方本地增量导入状态。**只对给定材料与本地导入状态下结论**：不宣称实时远程库覆盖、不宣称全球新颖性/最新发表、不编造全文/引用/撤稿状态；响应里没有的字段写缺失，不用常识补。
+
+1. **先盘点材料**：先 `ls -R /input`，再读 `/input/case.json` 与 task.md。逐项登记：case_id、output_contract 全部字段（原样抄录字段名）、参考集（provenance、独立性、冻结版本、条数）、检出集（每条来源与响应出处：Crossref/EuropePMC/出版商哪一份响应、哪个字段）、查询式与检索字段/时间窗/迭代轮次、参考文献图谱边、增量导入状态、诊断信息。盘点表（文件/字段/条目数/缺失项）写入报告开头；参考集不独立时停止报覆盖率并说明同义反复。
+2. **Save early**：盘点后立即写 `/app/output/result.json` 骨架（case_id、output_contract 各字段占位、result、evidence、status=partial、uncertainties），命中矩阵逐条增量填入并回写。
+3. **先建命中矩阵**：参考集去重冻结后逐条判定命中状态（标识符匹配优先，标题+作者+年份近似匹配须标注待人工裁决并留裁决记录），每条漏检必须指认具体原因：哪一次查询、哪一个字段、哪一个来源、哪条限定造成的；证据不足写 unknown 并列待补查项，不猜。每条判断带证据锚点：来源文件名+字段/记录 id+原文片段或原始值；多来源响应字段冲突时并列呈现两值与取舍理由，不静默覆盖（见 rules.md）。
+4. **脚本实跑**：矩阵整理为 `/app/work/input.json` 后运行 `python3 /skills/weekly-skill/scripts/coverage_gap.py /app/work/input.json /app/work/output.json`（路径不存在时在 Skill 目录内定位同名脚本并记录实际命令），把总覆盖率、毛/可评价双分母、来源级覆盖率与独有命中、漏检归因、图谱与迭代汇总、对账结果纳入 evidence；补检后以**同一分母**重跑复算并报 newly_matched。脚本失败时记录原因并手工逐条复算，不得跳过复算。
+5. **补检必须定向**：按漏检类别设计新查询/新来源（补同义词、放宽字段、扩时间窗、换来源库），逐条记录新增查询式、迭代轮次、导入状态与新增命中；补检无新增命中时如实报告边际收益为零与残余遗漏，不宣称改善。停止规则见 rules.md。
+6. **完整性对账（交付前必过）**：原始参考条数−重复=去重分母；命中+漏检=分母；归因条数=漏检数；可评价+不可用=分母；补检后命中=补检前+新增命中；命中矩阵行数=分母。任一等式不成立先修矩阵再交付，并在报告中原样呈现对账表。
+7. **必交文件清单逐项验证**：结束前逐项核对、缺失补产——`result.json`、覆盖率报告（.md）、逐条命中矩阵、漏检分类汇总、补检/迭代记录与复算、残余遗漏清单、脚本输出 output.json。output_contract 另有指定文件/字段时以其为准逐项对勾。
+8. **结束前自检**：①output_contract 字段逐个存在；②分母口径与公式写明、双分母都报；③参考集每条都有命中状态，无一条被划掉；④每条漏检有类别+锚点或 unknown，unknown 占比已报；⑤补检前后同分母、参考集外新文献未进分子；⑥残余遗漏完整保留；⑦对账等式全成立；⑧`python3 -m json.tool /app/output/result.json` 可解析；⑨status 与完成度一致。
 
 ### 强制交付物与命中矩阵模板
 | 参考文献（标识） | 命中状态 | 匹配依据 | 检出查询/来源 | 漏检类别 | 归因证据 | 补检动作 | 补检后状态 |
 |---|---|---|---|---|---|---|---|
 
 交付物：覆盖率报告（公式、分子分母、来源级覆盖率）、逐条命中矩阵、漏检分类汇总、补检记录与复算结果、残余遗漏及解释、`/app/output/result.json`。
+
+**强制附加表**（报告内必须出现）：
+| 对账项 | 数值 | 等式是否成立 |
+|---|---|---|
+（原始/重复/去重分母/命中/漏检/归因合计/可评价/不可用/补检新增，逐行填）
+| 迭代轮次 | 查询式（原文） | 来源 | 导入状态计数 | 本轮新增命中 id | 累计覆盖率 |
+|---|---|---|---|---|---|
+| 参考图谱边（from→to） | 两端是否在参考集内 | 与漏检的关系（如漏检文献被谁引用） |
+|---|---|---|
 
 ## 1. 触发 / 不触发边界
 
@@ -67,6 +80,9 @@ description: 以独立参考集为分母计算检索覆盖率、逐条归因漏�
 - [ ] 各来源覆盖率与总覆盖率口径一致（同一分母）
 - [ ] 补检后覆盖率以同一分母复算，参考集外新文献未计入分子
 - [ ] 仍漏检清单完整保留，未因补检而消失
+- [ ] 对账等式全成立（原始−重复=分母、命中+漏检=分母、归因合计=漏检、可评价+不可用=分母、矩阵行数=分母）
+- [ ] 毛/可评价双分母覆盖率都报且主结论注明口径；unknown 归因占比已报（>1/3 须声明分析未完成）
+- [ ] 图谱边与迭代/导入状态已登记，悬空边与孤立参考条目已列；结论未越出给定材料与本地导入状态
 
 ## 6. 异常与不确定性
 
@@ -84,7 +100,7 @@ description: 以独立参考集为分母计算检索覆盖率、逐条归因漏�
 
 `result.json` 字段：`case_id`（来自 case.json 原样回填，缺失填 null 并在 uncertainties 说明）、`result`、`evidence`（每条含 claim/source/locator/quote_or_value）、`status`（completed/partial/blocked）、`uncertainties`、`artifacts`、`log`（关键步骤与脚本调用记录，含规则版本）。
 
-本题 result 结构：result 含 reference_provenance、reference_independent、coverage_before_supplementary{reference_total,matched,coverage}、per_source_coverage、misses_by_reason、coverage_after_supplementary 与 coverage_delta（如有补检）；evidence 引用匹配依据与归因证据定位；uncertainties 列参考集局限与 unknown 归因。
+本题 result 结构：result 含 reference_provenance、reference_independent、coverage_before_supplementary{reference_total,matched,coverage}、per_source_coverage、misses_by_reason、coverage_after_supplementary 与 coverage_delta（如有补检），并须含脚本输出的 denominators（毛/可评价双口径）、unique_source_hits、reference_graph、iterations、reconciliation、supplementary_newly_matched_ids（如有补检）；evidence 引用匹配依据与归因证据定位（文件名+字段/记录 id+原始值）；uncertainties 列参考集局限、unknown 归因与响应字段冲突。
 
 无定位的结论不得写成事实；原始输入不覆盖，中间产物与最终产物分开命名。
 

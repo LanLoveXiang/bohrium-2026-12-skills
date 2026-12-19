@@ -34,6 +34,16 @@ def check(data):
         v = c.get("verdict")
         if v not in VERDICTS: errors.append(f"{cid}: verdict 非二选一: {v!r}")
         else: counts[v] += 1
+        ev, hd, cf = (str(c.get(k, "")) for k in ("evidence", "handling", "context_function"))
+        if ev and len(ev.strip()) < 12: warnings.append(f"{cid}: evidence 过短，须含原文摘录+定位")
+        if cf and cf.strip() == str(c.get("feature", "")).strip():
+            warnings.append(f"{cid}: context_function 与 feature 相同，未写具体语境功能")
+        if v == "应保留" and hd and not any(k in hd for k in ("保护", "不得", "保留", "勿删", "不可删")):
+            warnings.append(f"{cid}: 应保留但 handling 未写明保护对象")
+        if v == "应修改" and hd and not any(k in hd for k in ("只清理", "清理", "删除", "压缩", "保留")):
+            warnings.append(f"{cid}: 应修改但 handling 未写明只清理对象/不可丢失信息")
+    if cands and len(counts) == 1 and len(cands) >= 4:
+        warnings.append("全部候选同一 verdict：逐项重审，固定案例通常两类皆有")
     return {"ok": not errors, "errors": errors, "warnings": warnings,
             "total": len(cands), "expected_total": len(expected) or None,
             "verdict_counts": dict(counts)}
@@ -49,6 +59,10 @@ def self_test():
         {"candidate_id": "X-1", "feature": "f", "verdict": "待定",
          "context_function": "", "evidence": "e", "handling": "h"}]}
     r = check(bad); assert not r["ok"] and len(r["errors"]) >= 3, r
+    same = {"expected_ids": [f"Y-{i}" for i in range(4)], "candidates": [
+        {"candidate_id": f"Y-{i}", "feature": "强调语", "verdict": "应保留",
+         "context_function": "强调语", "evidence": "短", "handling": "看看"} for i in range(4)]}
+    r = check(same); assert r["ok"] and len(r["warnings"]) >= 3, r
     print("self-test passed")
 
 def main():

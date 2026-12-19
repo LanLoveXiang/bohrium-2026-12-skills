@@ -14,7 +14,7 @@ Input: {"weights":{"novelty","feasibility","value","risk"},
 import argparse, json, sys
 from pathlib import Path
 
-RULE_VERSION = "topic-assessment-v1"
+RULE_VERSION = "topic-assessment-v2"
 DIMS = ["novelty", "feasibility", "value", "risk"]
 DEFAULT_W = {"novelty": 0.35, "feasibility": 0.30, "value": 0.25, "risk": 0.10}
 DIFF_DIMS = ["question", "population", "method", "data", "outcome"]
@@ -51,6 +51,64 @@ def total(scores, weights):
                      for d in DIMS), 4)
 
 
+
+QD_FIELDS = ["object", "variables", "baseline", "expected_conclusion",
+             "falsification"]
+CLAIM_TYPES = {"method", "data", "scenario", "conclusion"}
+
+def deliverable_check(topic):
+    """四项交付/六类完整性核查：返回 completeness 与未锚定判断清单。
+
+    缺字段如实标 missing，不推断补齐；创新陈述无 evidence_locator、
+    可行性前提 basis=source 却无 locator，均列入 unanchored。"""
+    qd = topic.get("question_definition") or {}
+    sp = topic.get("search_protocol") or {}
+    claims = topic.get("innovation_claims") or []
+    conflicts = topic.get("conflicts") or []
+    premises = topic.get("feasibility_premises") or []
+    ov = topic.get("overlap") or {}
+    unanchored = []
+    for i, c in enumerate(claims):
+        if not c.get("evidence_locator"):
+            unanchored.append(f"innovation_claims[{i}] 无 evidence_locator")
+        if c.get("type") not in CLAIM_TYPES:
+            unanchored.append(f"innovation_claims[{i}] type 未按"
+                              " method/data/scenario/conclusion 分类")
+        if c.get("verdict") in ("covered", "partial") and not c.get("covered_by"):
+            unanchored.append(f"innovation_claims[{i}] 判被覆盖却未指明 covered_by")
+    for i, pr in enumerate(premises):
+        if pr.get("basis") == "source" and not pr.get("locator"):
+            unanchored.append(f"feasibility_premises[{i}] 声称有来源却无 locator")
+        if pr.get("basis") not in ("source", "assumption"):
+            unanchored.append(f"feasibility_premises[{i}] basis 未标 source/assumption")
+    for i, cf in enumerate(conflicts):
+        if not (cf.get("supporting") and cf.get("opposing")):
+            unanchored.append(f"conflicts[{i}] 支持/反对证据未双登记")
+    completeness = {
+        "question_decomposition": all(qd.get(f) for f in QD_FIELDS),
+        "search_coverage": bool(sp.get("databases") and sp.get("query")
+                                and sp.get("inclusion") and sp.get("exclusion")),
+        "evidence_linkage": bool(ov.get("closest_works")) and not unanchored,
+        "conflict_evidence": bool(conflicts) or bool(
+            topic.get("no_conflict_found_note")),
+        "synthesis_conclusion": bool(topic.get("synthesis_conclusion")),
+        "research_gap": bool(topic.get("research_gap")),
+    }
+    return {
+        "completeness": completeness,
+        "completeness_ratio": f"{sum(completeness.values())}/6",
+        "question_definition_missing": [f for f in QD_FIELDS if not qd.get(f)],
+        "innovation_claims": len(claims),
+        "claims_covered": sum(1 for c in claims
+                              if c.get("verdict") == "covered"),
+        "feasibility_assumptions": sum(1 for pr in premises
+                                       if pr.get("basis") == "assumption"),
+        "feasibility_unmet": [pr.get("premise") for pr in premises
+                              if pr.get("status") == "unmet"],
+        "unanchored_judgments": unanchored,
+    }
+
+
 def assess(data):
     weights = {**DEFAULT_W, **(data.get("weights") or {})}
     wsum = sum(weights.values())
@@ -82,7 +140,8 @@ def assess(data):
                     "checklist_missing": missing,
                     "checklist_completeness": f"{len(items)-len(missing)}/{len(items)}",
                     "provisional": bool(missing),
-                    "closest_work_similar_dims": overlap_similar})
+                    "closest_work_similar_dims": overlap_similar,
+                    **deliverable_check(t)})
     ranked = sorted(out, key=lambda x: -x["total"])
     for i, r in enumerate(ranked, 1):
         r["rank"] = i
@@ -125,7 +184,18 @@ def to_markdown(res):
                      f"{'; '.join(r['vetoes']) or '-'} | "
                      f"{','.join(r['checklist_missing']) or '-'} |")
     lines += ["", f"推荐序（无否决）：{res['recommended_order']}",
-              f"排名不稳对：{res['unstable_pairs']}"]
+              f"排名不稳对：{res['unstable_pairs']}", "",
+              "## 四项交付完整性（六类）", "",
+              "| id | 完整度 | 问题定义缺项 | 创新陈述(被覆盖/总数) | "
+              "可行性假设数 | 未锚定判断 |",
+              "|---|---|---|---|---|---|"]
+    for r in res["topics"]:
+        lines.append(
+            f"| {r['id']} | {r['completeness_ratio']} | "
+            f"{','.join(r['question_definition_missing']) or '-'} | "
+            f"{r['claims_covered']}/{r['innovation_claims']} | "
+            f"{r['feasibility_assumptions']} | "
+            f"{'; '.join(r['unanchored_judgments']) or '-'} |")
     return "\n".join(lines) + "\n"
 
 
@@ -148,6 +218,32 @@ def self_test():
                                               "differences": {d: "不同" for d in DIFF_DIMS}}]},
                               "blockers": []}]})
     assert low["vetoed"] == ["Z"] and low["recommended_order"] == []
+    # 完整性核查：齐全=6/6，未锚定判断被列出
+    full = {"topics": [{"id": "F", "title": "f",
+             "scores": {d: 4 for d in DIMS},
+             "score_evidence": {d: "x" for d in DIMS},
+             "overlap": {"databases": ["d"], "search_query": "q",
+                         "search_date": "2026-01-01",
+                         "closest_works": [{"title": "w", "year": 2020,
+                             "differences": {d: "不同" for d in DIFF_DIMS}}]},
+             "blockers": [],
+             "question_definition": {f: "x" for f in QD_FIELDS},
+             "search_protocol": {"databases": ["d"], "query": "q",
+                                 "inclusion": "i", "exclusion": "e"},
+             "innovation_claims": [{"claim": "c", "type": "method",
+                                    "verdict": "not_covered",
+                                    "evidence_locator": "src1 p.2"}],
+             "conflicts": [{"claim": "c", "supporting": "s1",
+                            "opposing": "s2", "resolution": "r"}],
+             "feasibility_premises": [{"premise": "数据可得",
+                                       "basis": "assumption",
+                                       "status": "unknown"}],
+             "synthesis_conclusion": "有条件推荐", "research_gap": "空白"}]}
+    fr = assess(full)["topics"][0]
+    assert fr["completeness_ratio"] == "6/6", fr["completeness"]
+    assert fr["feasibility_assumptions"] == 1 and not fr["unanchored_judgments"]
+    full["topics"][0]["innovation_claims"][0].pop("evidence_locator")
+    assert assess(full)["topics"][0]["unanchored_judgments"]
     print("OK topic_assessment self-test")
 
 

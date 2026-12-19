@@ -8,3 +8,6 @@
 
 ## 好效果
 好效果：公式可被安全复用与引用，符号含义不再靠猜，量纲错误在引用前被拦截；A/B 增益来自结构配平、未定义符号清单与量纲核查，无脚本时这类问题通常到数值算错才暴露。
+
+## 本轮迭代记录（首轮 60.33 后）
+对照题面发现错位：原包未覆盖题面明示的 publisher XML/MathML 输入分支与无公式缺失分支，也无数值复算（算得回），变量未分原文定义/推断/常识补充，脚本路径为相对路径。本轮：SKILL.md 新增平台执行协议（盘点判分支→result.json 骨架先落盘→强制交付表+变量表证据锚定→确切脚本命令实跑→必交清单验证→契约自检）；脚本新增 `--mathml` 公式节点骨架抽取（保留来源 ID 与结构计数、嵌套去重）、`numeric_checks` 安全复算（AST 白名单，超差报 numeric_mismatch、缺值报 cannot_compute 不填 0）、`source_type` 常识补充 warning；rules.md 补 MathML 转写对账、复算容差与排查顺序、推导依赖、异常处置表与复核入口。真实验证：`check_formula.py --self-test` 通过（含复算 pass/fail/cannot_compute 与 MathML 抽取断言）；示例输入实跑 numeric_pass=1；自造 XML 骨架抽取只计外层节点。未提交平台复测，不声称分数变化。

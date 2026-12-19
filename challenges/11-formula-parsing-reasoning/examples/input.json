@@ -9,13 +9,28 @@
           "symbol": "E",
           "definition": "能量",
           "unit": "J",
-          "dimension": "ML^2T^-2"
+          "dimension": "ML^2T^-2",
+          "source_type": "original"
         },
         {
           "symbol": "c",
           "definition": "光速",
           "unit": "m/s",
-          "dimension": "LT^-1"
+          "dimension": "LT^-1",
+          "source_type": "original"
+        }
+      ],
+      "source_id": "eq1",
+      "numeric_checks": [
+        {
+          "expression": "m*c**2",
+          "values": {
+            "m": 2,
+            "c": 3
+          },
+          "expected": 18,
+          "tolerance_rel": 1e-06,
+          "note": "自造示例数值，仅演示复算"
         }
       ]
     },

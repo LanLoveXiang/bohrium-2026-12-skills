@@ -16,9 +16,17 @@ defined with conflicting unit/dimension; dimension checklist for equations
 (lhs/rhs dimension strings compared when both sides are single defined
 symbols or explicit dimension annotations are given).
 Usage: python3 check_formula.py input.json [--out report.json] [--strict]
+       python3 check_formula.py --mathml source-formulas.xml [--out skeleton.json]
        python3 check_formula.py --self-test
+Optional per-formula fields: "source_id" (publisher XML node id),
+"numeric_checks": [{"expression": "m*c**2", "values": {"m": 2, "c": 3},
+ "expected": 18, "tolerance_rel": 1e-6, "note": "代入出处"}] -- safely
+recomputed (AST whitelist, no eval) and compared with expected.
+defined_symbols entries may carry "source_type":
+"original" | "inferred" | "common_knowledge" (last one is warned).
 """
-import argparse, json, re, sys
+import argparse, ast, json, math, re, sys
+import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
 
 GREEK = {"alpha", "beta", "gamma", "delta", "epsilon", "varepsilon", "zeta",
@@ -109,6 +117,112 @@ def structure_issues(latex, loc):
     return out
 
 
+
+# ---------- 数值复算（算得回）：AST 白名单安全求值，禁止 eval ----------
+_FUNCS = {n: getattr(math, n) for n in
+          ("exp", "log", "log10", "sqrt", "sin", "cos", "tan", "fabs")}
+_CONSTS = {"pi": math.pi, "e": math.e}
+_FUNCS["abs"] = abs
+
+def _eval(node, values):
+    if isinstance(node, ast.Expression):
+        return _eval(node.body, values)
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+        return float(node.value)
+    if isinstance(node, ast.Name):
+        if node.id in values:
+            return float(values[node.id])
+        if node.id in _CONSTS:
+            return _CONSTS[node.id]
+        raise ValueError(f"变量 {node.id} 无代入值（不得填 0 冒充）")
+    if isinstance(node, ast.BinOp) and type(node.op) in (
+            ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow, ast.Mod):
+        a, b = _eval(node.left, values), _eval(node.right, values)
+        return {ast.Add: a + b, ast.Sub: a - b, ast.Mult: a * b,
+                ast.Div: a / b, ast.Pow: a ** b, ast.Mod: a % b}[type(node.op)]
+    if isinstance(node, ast.UnaryOp) and type(node.op) in (ast.UAdd, ast.USub):
+        v = _eval(node.operand, values)
+        return v if isinstance(node.op, ast.UAdd) else -v
+    if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            and node.func.id in _FUNCS and len(node.args) == 1
+            and not node.keywords):
+        return _FUNCS[node.func.id](_eval(node.args[0], values))
+    raise ValueError(f"表达式含不支持的语法: {ast.dump(node)[:80]}")
+
+def numeric_checks(formulas, issues):
+    """逐条复算 numeric_checks；返回结果清单，超差/无解记 issue。"""
+    results = []
+    for f in formulas:
+        if not isinstance(f, dict):
+            continue
+        fid = str(f.get("id") or "?")
+        for chk in f.get("numeric_checks") or []:
+            expr = chk.get("expression") or ""
+            tol = chk.get("tolerance_rel", 1e-6)
+            entry = {"formula_id": fid, "expression": expr,
+                     "values": chk.get("values") or {},
+                     "expected": chk.get("expected"), "tolerance_rel": tol,
+                     "note": chk.get("note")}
+            try:
+                computed = _eval(ast.parse(expr, mode="eval"), entry["values"])
+            except Exception as exc:  # 无解/缺值/语法不支持：如实报告，不填 0
+                entry.update(status="cannot_compute", error=str(exc))
+                issues.append(issue("warning", "numeric_cannot_compute", fid,
+                                    f"复算 {expr!r} 无法完成: {exc}"))
+                results.append(entry); continue
+            entry["computed"] = computed
+            exp = chk.get("expected")
+            if exp is None:
+                entry["status"] = "computed_no_expected"
+            else:
+                denom = abs(exp) if exp else 1.0
+                rel = abs(computed - exp) / denom
+                entry.update(rel_error=rel,
+                             status="pass" if rel <= tol else "fail")
+                if rel > tol:
+                    issues.append(issue(
+                        "error", "numeric_mismatch", fid,
+                        f"复算 {expr!r}={computed} 与预期 {exp} 相对误差 "
+                        f"{rel:.3g} 超过容差 {tol}：查符号/单位/数量级"))
+            results.append(entry)
+    return results
+
+# ---------- MathML 公式节点抽取（publisher XML 分支） ----------
+def _local(tag):
+    return tag.rsplit("}", 1)[-1]
+
+def extract_mathml(path):
+    """从 source-formulas.xml / publisher-source.xml 抽公式节点骨架。
+
+    只登记来源 ID、扁平文本与结构计数（分式/上下标/根号），不生成
+    线性化答案：LaTeX 转写须由 Agent 对照 MathML 结构逐项完成。"""
+    tree = ET.parse(path)
+    formulas = []
+    # disp-formula/inline-formula 包裹 math 时只计外层，避免嵌套重复计数
+    nested = {id(sub) for el in tree.iter()
+              if _local(el.tag) in ("inline-formula", "disp-formula", "formula")
+              for sub in el.iter() if sub is not el}
+    for el in tree.iter():
+        if _local(el.tag) not in ("math", "inline-formula", "disp-formula",
+                                  "formula") or id(el) in nested:
+            continue
+        text = " ".join("".join(el.itertext()).split())
+        counts = {}
+        for sub in el.iter():
+            name = _local(sub.tag)
+            if name in ("mfrac", "msup", "msub", "msubsup", "msqrt", "mroot",
+                        "mtable", "munder", "mover", "munderover"):
+                counts[name] = counts.get(name, 0) + 1
+        fid = (el.get("id") or el.get("{http://www.w3.org/XML/1998/namespace}id")
+               or f"node-{len(formulas) + 1}")
+        formulas.append({"id": fid, "source_id": fid, "locator": path,
+                         "mathml_text": text, "structure_counts": counts,
+                         "latex": "", "defined_symbols": []})
+    return {"formulas": formulas, "symbol_table": [],
+            "note": "骨架由 --mathml 生成：latex 待 Agent 对照 MathML "
+                    "分式/上下标结构转写，defined_symbols 待回正文汇集"}
+
+
 def validate(doc):
     issues, checklists = [], []
     if not isinstance(doc, dict):
@@ -124,7 +238,8 @@ def validate(doc):
             if isinstance(e, dict) and e.get("symbol"):
                 definitions[str(e["symbol"])].append(
                     {"definition": e.get("definition"), "unit": e.get("unit"),
-                     "dimension": e.get("dimension"), "where": where})
+                     "dimension": e.get("dimension"),
+                     "source_type": e.get("source_type"), "where": where})
     add_defs(doc.get("symbol_table"), "symbol_table")
 
     used_all = Counter()
@@ -159,6 +274,10 @@ def validate(doc):
             if not (d["definition"] or "").strip():
                 issues.append(issue("warning", "symbol_no_definition", sym,
                                     f"符号 {sym} 在 {d['where']} 只有单位/量纲无文字定义"))
+            if d.get("source_type") == "common_knowledge":
+                issues.append(issue("warning", "symbol_common_knowledge", sym,
+                                    f"符号 {sym} 定义来自常识补充而非原文，"
+                                    "须与原文定义分开标注，不得冒充原文"))
             if not d["unit"] and not d["dimension"]:
                 issues.append(issue("warning", "symbol_no_unit_dimension", sym,
                                     f"符号 {sym} 缺单位与量纲（无量纲须显式注明）"))
@@ -201,11 +320,16 @@ def validate(doc):
     for sym in sorted(set(definitions) - set(used_all)):
         issues.append(issue("warning", "defined_but_unused", sym,
                             f"符号 {sym} 有定义但未在任何公式中出现，检查公式漏抽"))
+    numeric = numeric_checks(formulas, issues)
     errors = [i for i in issues if i["level"] == "error"]
-    return {"ok": not errors,
+    return {"ok": not errors, "numeric_results": numeric,
             "counts": {"formulas": len(formulas), "defined_symbols": len(definitions),
                        "used_symbols": len(used_all),
-                       "errors": len(errors), "warnings": len(issues) - len(errors)},
+                       "errors": len(errors), "warnings": len(issues) - len(errors),
+                       "numeric_pass": sum(1 for r in numeric if r["status"] == "pass"),
+                       "numeric_fail": sum(1 for r in numeric if r["status"] == "fail"),
+                       "numeric_cannot_compute": sum(
+                           1 for r in numeric if r["status"] == "cannot_compute")},
             "issues": issues,
             "symbol_table": {k: v for k, v in sorted(definitions.items())},
             "dimension_checklist": checklists}
@@ -236,6 +360,33 @@ def self_test():
                      "symbol_dimension_conflict"):
         assert expected in codes, (expected, codes)
     assert extract_symbols("\\alpha + \\beta x") == ["\\alpha", "\\beta", "x"]
+    # 数值复算：算对 pass、算错 fail、缺值 cannot_compute（不填 0）
+    num = {"formulas": [{"id": "Eq. (9)", "latex": "E = m c^2", "locator": "p.9",
+                         "defined_symbols": [],
+                         "numeric_checks": [
+                             {"expression": "m*c**2", "values": {"m": 2, "c": 3},
+                              "expected": 18},
+                             {"expression": "m*c**2", "values": {"m": 2, "c": 3},
+                              "expected": 12},
+                             {"expression": "exp(-Ea/(R*T))",
+                              "values": {"Ea": 1}, "expected": 0.5}]}]}
+    nr = validate(num)
+    assert [r["status"] for r in nr["numeric_results"]] == \
+        ["pass", "fail", "cannot_compute"], nr["numeric_results"]
+    assert "numeric_mismatch" in {i["code"] for i in nr["issues"]}
+    # MathML 抽取：保留来源 ID 与结构计数
+    import tempfile, os
+    xml = ('<article><disp-formula id="eq1"><math>'
+           '<msup><mi>c</mi><mn>2</mn></msup>'
+           '<mfrac><mi>a</mi><mi>b</mi></mfrac></math></disp-formula></article>')
+    with tempfile.NamedTemporaryFile("w", suffix=".xml", delete=False) as tf:
+        tf.write(xml); tmp = tf.name
+    try:
+        skel = extract_mathml(tmp)
+        assert skel["formulas"][0]["source_id"] == "eq1", skel
+        assert skel["formulas"][0]["structure_counts"] == {"msup": 1, "mfrac": 1}
+    finally:
+        os.unlink(tmp)
     print("self-test OK: check_formula")
 
 
@@ -245,9 +396,18 @@ def main(argv=None):
     p.add_argument("--out", help="报告 JSON 输出路径（缺省打印到 stdout）")
     p.add_argument("--strict", action="store_true", help="有 error 时退出码为 1")
     p.add_argument("--self-test", action="store_true")
+    p.add_argument("--mathml", help="publisher/source-formulas XML 路径，抽公式节点骨架")
     a = p.parse_args(argv)
     if a.self_test:
         self_test(); return 0
+    if a.mathml:
+        text = json.dumps(extract_mathml(a.mathml), ensure_ascii=False, indent=2)
+        if a.out:
+            with open(a.out, "w", encoding="utf-8") as f:
+                f.write(text + "\n")
+        else:
+            print(text)
+        return 0
     if not a.input:
         p.error("需要输入 JSON 路径，或使用 --self-test")
     with open(a.input, encoding="utf-8") as f:

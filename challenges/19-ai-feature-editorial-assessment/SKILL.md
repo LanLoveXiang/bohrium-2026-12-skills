@@ -5,12 +5,17 @@ description: 判断稿件中 AI 特征候选是否构成编辑问题时使用：
 
 ## 平台执行协议（最先执行，优先于下文一般步骤）
 
-1. **先读输入**：先读 `/input/case.json`（取 `case_id`、`output_contract` 全部字段）与 `/input/materials/` 材料清单：带候选锚点的完整原稿（Word 高亮/锚点）、脚本候选清单、作者编辑范围与锁定要求、术语或研究设计说明。逐个登记文件名与候选总数；候选清单与原稿锚点对不上时以清单编号为准并把差异记入 `log` 与 `uncertainties`。
+1. **先盘点输入**：先运行 `ls -R /input` 盘点全部材料，再读 `/input/case.json`（取 `case_id`、`output_contract` 全部字段）与 `/input/materials/` 材料清单：带候选锚点的完整原稿（Word 高亮/锚点）、脚本候选清单、作者编辑范围与锁定要求、术语或研究设计说明。逐个登记文件名与候选总数；候选清单与原稿锚点对不上时以清单编号为准并把差异记入 `log` 与 `uncertainties`。
 2. **骨架先落盘（save early）**：判断前先把 `result.json` 骨架写到 `/app/output/result.json`：含 `case_id` 与 `output_contract` 全部字段，`status="partial"`，`result.candidates` 按候选清单逐项预填 `candidate_id`（判断字段先空）。每判完一批就回写，禁止攒到最后一次性写、禁止漏项。
 3. **强制结构化交付表**：每个候选恰好一行，字段齐全：`candidate_id`（与输入编号逐字一致）、`feature`（观察到的表达特征，用普通语言描述形式，如「无数据支撑的程度比较」「编号结构」「强调语堆叠」）、`verdict`（仅二选一：`应修改` 或 `应保留`，不许第三种、不许空缺）、`context_function`（该表达在当前语境承担的功能）、`evidence`（可回查依据：候选所在句原文摘录+相邻句/段落定位，必要时回看更远上下文并注明）、`handling`（处理方向：应修改写「只清理什么、不可丢失什么」；应保留写「必须保护什么、不得删除或弱化什么」）。**不改写原文**（handling 不写改写后的句子），**不扩大候选范围**（候选之外的句子不列为处理对象）。
 4. **核心判别**：形式触发（命中某种 AI 式形式）不自动代表应修改。逐项过三问（详见 references/rules.md）：①语境功能——它是否承担定义、方法顺序、适用条件、否定范围、证据限定、结论边界或章节功能？②信息损失——删掉或压缩它，是否丢失不可恢复的信息（数字、条件、限定、顺序、边界）？③纯包装——它是否只是空泛强调、冗余连接、无信息增量的排序/比较？①或②为是→应保留；③为是且①②为否→应修改。拿不准时优先防严重误伤：候选可能承担边界/定义/顺序功能时判应保留并在 `uncertainties` 说明存疑点。
-5. **脚本实际运行**：全部候选初判完成后、交付前，把候选表写成 JSON 实际运行 `python3 scripts/editorial_assessment.py --input <候选表.json>` 做覆盖与字段校验（编号齐全无重复无多余、verdict 二值、每行字段非空）；校验输出存 `/app/output/coverage_check.json` 并摘要写入 `evidence`。校验报错逐条修复后复跑；脚本没跑成时在 `log` 写明原因且 status 不得为 completed。脚本只查覆盖与格式，不代替语境判断。
+5. **脚本实际运行**：全部候选初判完成后、交付前，把候选表写成 JSON 实际运行 `python3 /skills/weekly-skill/scripts/editorial_assessment.py --input /app/work/candidates.json`（先把候选表写到该路径；路径不存在时在 Skill 目录内定位同名脚本并在 log 记录实际路径） 做覆盖与字段校验（编号齐全无重复无多余、verdict 二值、每行字段非空）；校验输出存 `/app/output/coverage_check.json` 并摘要写入 `evidence`。校验报错逐条修复后复跑；脚本没跑成时在 `log` 写明原因且 status 不得为 completed。脚本只查覆盖与格式，不代替语境判断。
 6. **结束前自检**：逐项对照——`output_contract` 字段齐全；候选数与输入清单相等、编号一一对应；每行 verdict 二选一且 feature/context_function/evidence/handling 非空；evidence 摘录能在原稿回查；无改写稿、无候选外处理对象；应保留项都写了保护对象、应修改项都写了不可丢失信息；`status` 与实际完成度一致；`uncertainties` 列全存疑与材料缺口。最后用 `python3 -m json.tool /app/output/result.json` 校验 JSON 可解析。
+
+7. **二轮对抗复核（交付前必做，R1 占一半分）**：逐项写一句反方理由——判应修改的，问「它是否其实承担定义/顺序/条件/否定/边界，删之是否丢信息」；判应保留的，问「它保护的具体功能是什么，能否点名，点不出名即改判应修改」。再做同类一致性检查：形式与语境相近的候选结论应一致，不一致须在 evidence 写明语境差异。复核后改判的，同步更新 handling 与 summary 计数，并复跑校验脚本。全部候选判同一 verdict 时停下来逐项重审——固定案例通常两类皆有，全同多半是把形式当结论或把包装当边界。
+8. **必交文件清单逐项验证**：`/app/output/result.json`、`/app/output/coverage_check.json` 逐项确认存在且非空；缺失立即补产，不得以主响应文字代替文件。result.json 中 `result.candidates` 必须与主响应中的逐候选表内容一致（同一份判断，两处呈现），不得一处有表另一处只有摘要。
+
+**Word 原稿读取**：.docx 是 zip 包——优先用环境已装的 python-docx 读段落与高亮（run.font.highlight_color）；无该库时用标准库 zipfile 读 `word/document.xml`，按 `w:highlight`/`w:shd` 定位高亮 run 并还原其所在段落全文。只读高亮片段不够：每项至少还原所在句+相邻句，挑战型材料回看命题/方法/伦理/局限相关段。读不出高亮时以候选清单锚点文本在全文中定位，定位失败按异常处置表处理并声明，不得凭清单特征描述臆测原文。
 
 # AI 特征是否构成编辑问题（语境判别）
 

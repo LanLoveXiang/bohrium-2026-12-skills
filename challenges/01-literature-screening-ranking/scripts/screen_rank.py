@@ -69,6 +69,33 @@ def judge_criterion(rec, crit):
             "evidence": ("only negated mention of: " + ", ".join(negated)) if negated else None,
             "locator": crit.get("field", "title_abstract")}
 
+def norm_title(s):
+    return re.sub(r"[^0-9a-z\u4e00-\u9fff]+", "", str(s or "").lower())
+
+def duplicate_groups(records):
+    """Group duplicate exports / version variants by DOI or normalized title.
+    Returns (groups, group_of): groups=[{group, canonical_id, member_ids, basis}]."""
+    buckets = {}
+    for rec in records:
+        doi = str(rec.get("doi") or "").strip().lower()
+        key = ("doi", doi) if doi else ("title", norm_title(rec.get("title")))
+        if key[1]:
+            buckets.setdefault(key, []).append(rec)
+    groups, group_of = [], {}
+    for (kind, _), members in buckets.items():
+        if len(members) < 2:
+            continue
+        def completeness(r):
+            return sum(1 for f in ("title", "abstract", "year", "doi", "authors", "source") if r.get(f))
+        canonical = max(members, key=lambda r: (completeness(r), r.get("year") or 0))
+        gid = f"DUP-{len(groups)+1}"
+        groups.append({"group": gid, "canonical_id": canonical.get("id"),
+                       "member_ids": [m.get("id") for m in members],
+                       "basis": "same DOI" if kind == "doi" else "same normalized title"})
+        for m in members:
+            group_of[m.get("id")] = (gid, canonical.get("id"))
+    return groups, group_of
+
 def screen(data):
     crit = data.get("criteria", {})
     includes, excludes = crit.get("include", []), crit.get("exclude", [])
@@ -105,8 +132,13 @@ def screen(data):
             reasons.append(f"加权得分 {score:.3f} < 阈值 {threshold}")
         if any_unknown and decision != "uncertain":
             reasons.append("注意：部分标准因字段缺失无法判定（见台账 unjudgeable 项），结论为暂定")
+        tier = ("direct" if decision == "include" else
+                "uncertain" if decision == "uncertain" else
+                "indirect" if score > 0 and not hard else "irrelevant")  # provisional; semantic review may override
         results.append({"id": rid, "title": rec.get("title"), "year": rec.get("year"),
-                        "decision": decision, "score": round(score, 4), "reasons": reasons,
+                        "doi": rec.get("doi"), "decision": decision,
+                        "relevance_tier": tier,
+                        "score": round(score, 4), "reasons": reasons,
                         "include_ledger": inc, "exclude_ledger": exc})
     order = {"include": 0, "uncertain": 1, "exclude": 2}
     ranked = sorted(results, key=lambda r: (order[r["decision"]], -r["score"],
@@ -114,7 +146,16 @@ def screen(data):
     for i, r in enumerate(ranked, 1):
         r["rank"] = i
     counts = {d: sum(1 for r in results if r["decision"] == d) for d in order}
+    groups, group_of = duplicate_groups(data.get("records", []))
+    for r in ranked:
+        gid, canonical = group_of.get(r["id"], (None, None))
+        r["duplicate_group"] = gid
+        r["canonical_id"] = canonical
+        if gid and canonical != r["id"]:
+            r["reasons"].append(f"重复/版本变体：属 {gid}，canonical={canonical}，推荐排序只计 canonical 一次")
     return {"threshold": threshold, "counts": counts, "total": len(results),
+            "unique_studies": len(results) - sum(len(g["member_ids"]) - 1 for g in groups),
+            "duplicate_groups": groups,
             "duplicate_record_ids": sorted(set(dup_ids), key=str), "ranked": ranked}
 
 def ledger_csv(out):
@@ -151,6 +192,19 @@ def self_test():
     assert by["E"]["decision"] == "uncertain"  # no title/abstract: never silently excluded
     assert out["counts"] == {"include": 1, "uncertain": 1, "exclude": 3}
     assert "criterion_id" in ledger_csv(out)
+    dup = {"criteria": {"include": [{"id": "I1", "keywords": ["adults"], "required": True}],
+                        "exclude": []},
+           "records": [
+               {"id": "P1", "title": "Trial in Adults!", "abstract": "adults", "doi": "10.1/x", "year": 2023},
+               {"id": "P2", "title": "trial in adults", "abstract": "adults", "doi": "10.1/X", "year": 2024,
+                "authors": "A", "source": "J"},
+               {"id": "P3", "title": "Other study", "abstract": "adults", "year": 2024}]}
+    out2 = screen(dup)
+    assert len(out2["duplicate_groups"]) == 1 and out2["unique_studies"] == 2, out2["duplicate_groups"]
+    assert out2["duplicate_groups"][0]["canonical_id"] == "P2"  # metadata most complete
+    by2 = {r["id"]: r for r in out2["ranked"]}
+    assert by2["P1"]["duplicate_group"] and by2["P3"]["duplicate_group"] is None
+    assert by2["P3"]["relevance_tier"] == "direct"
     print("OK screen_rank self-test passed")
 
 if __name__ == "__main__":

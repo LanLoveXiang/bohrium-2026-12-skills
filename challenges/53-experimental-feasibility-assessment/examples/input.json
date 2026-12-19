@@ -12,5 +12,101 @@
     "reagents": "改性剂需订购，货期未确认"
   },
   "deadline_weeks": 8,
-  "estimated_weeks": 7
+  "estimated_weeks": 7,
+  "checks": {
+    "假设与变量": "通过",
+    "对照组": "有条件",
+    "设备材料": "通过",
+    "时间成本": "有条件",
+    "参数范围": "通过",
+    "风险与异常": "有条件",
+    "伦理与安全": "通过"
+  },
+  "resources": [
+    {
+      "name": "反应釜",
+      "state": "已具备"
+    },
+    {
+      "name": "改性剂",
+      "state": "需采购"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "温度",
+      "value": 120,
+      "unit": "C",
+      "allowed": [
+        80,
+        120,
+        160
+      ],
+      "domain_unit": "C"
+    }
+  ],
+  "cost_items": [
+    {
+      "item": "改性剂",
+      "unit_price": 10,
+      "quantity": 3
+    },
+    {
+      "item": "检测",
+      "unit_price": 20,
+      "quantity": 2
+    }
+  ],
+  "budget": 100,
+  "steps": [
+    {
+      "name": "制备",
+      "duration": 2
+    },
+    {
+      "name": "测试",
+      "duration": 3,
+      "depends_on": [
+        "制备"
+      ]
+    }
+  ],
+  "time_window": 8,
+  "plans": [
+    {
+      "version": "v1",
+      "cost_items": [
+        {
+          "item": "改性剂",
+          "unit_price": 50,
+          "quantity": 3
+        }
+      ],
+      "budget": 100
+    },
+    {
+      "version": "v2",
+      "cost_items": [
+        {
+          "item": "改性剂",
+          "unit_price": 10,
+          "quantity": 3
+        }
+      ],
+      "budget": 100,
+      "steps": [
+        {
+          "name": "制备",
+          "duration": 2
+        },
+        {
+          "name": "测试",
+          "duration": 3,
+          "depends_on": [
+            "制备"
+          ]
+        }
+      ]
+    }
+  ]
 }

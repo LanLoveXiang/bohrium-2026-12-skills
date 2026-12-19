@@ -22,5 +22,69 @@
   "sd": 8,
   "alpha": 0.05,
   "power": 0.8,
-  "unit": "独立制备批次"
+  "unit": "独立制备批次",
+  "parameters": [
+    {
+      "name": "温度",
+      "value": 120,
+      "unit": "C",
+      "allowed": [
+        80,
+        120,
+        160
+      ],
+      "domain_unit": "C"
+    }
+  ],
+  "cost_items": [
+    {
+      "item": "催化剂",
+      "unit_price": 10,
+      "quantity": 4
+    }
+  ],
+  "budget": 100,
+  "steps": [
+    {
+      "name": "制备",
+      "duration": 2
+    },
+    {
+      "name": "测试",
+      "duration": 3,
+      "depends_on": [
+        "制备"
+      ]
+    }
+  ],
+  "time_window": 8,
+  "candidate_plans": [
+    {
+      "version": "v1",
+      "parameters": [
+        {
+          "name": "温度",
+          "value": 200,
+          "unit": "C",
+          "allowed": [
+            80,
+            120,
+            160
+          ],
+          "domain_unit": "C"
+        }
+      ]
+    },
+    {
+      "version": "v2",
+      "cost_items": [
+        {
+          "item": "催化剂",
+          "unit_price": 10,
+          "quantity": 4
+        }
+      ],
+      "budget": 100
+    }
+  ]
 }

@@ -70,7 +70,10 @@ def scan(text, stage="draft"):
                                  "also_has_preserve_content": bool(keep),
                                  "action": "保留必要限定部分，仅改防御性骨架" if keep else "改写或删除该表达"})
     density = round(len(warnings) * 1000 / max(len(re.sub(r"\s", "", text)), 1), 2)
-    return {"stage": stage, "sentences": len(sentences(text)), "warnings": warnings,
+    return {"stage": stage, "sentences": len(sentences(text)),
+            "char_count_no_space": len(re.sub(r"\s", "", text)),
+            "paragraphs": len([p for p in re.split(r"\n\s*\n", text.strip()) if p.strip()]),
+            "warnings": warnings,
             "preserved_qualifications": preserved, "warning_density_per_1000_chars": density,
             "drafting_advice": [
                 "起草时每写一个限定语先问：它对应研究记录里的哪一条事实？答不上来就不写。",
@@ -90,6 +93,7 @@ def self_test():
     assert len(r["preserved_qualifications"]) == 2, r["preserved_qualifications"]
     clean = scan("随机分组后，干预组误差为 2.3%，对照组为 4.1%（表 2）。")
     assert clean["warnings"] == [], clean
+    assert r["char_count_no_space"] > 0 and r["paragraphs"] == 1, r
     print("OK defensive_prevention_scan self-test passed")
 
 

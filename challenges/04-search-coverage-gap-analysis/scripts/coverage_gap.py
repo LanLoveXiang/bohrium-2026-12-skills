@@ -26,6 +26,12 @@ Miss attribution taxonomy (deterministic priority, evidence required,
 otherwise unknown_insufficient_evidence -- never guessed):
   screening_error > filter_excluded > not_indexed > terminology_mismatch
   > syntax_or_field_error > unknown_insufficient_evidence
+Optional v3 fields: reference records may carry usable=false or
+status in {retracted,unavailable,identifier_anomaly,withdrawn} (gross vs
+evaluable denominator, both reported); reference_graph edges
+[{from,to}] (retained citation graph, dangling endpoints reported);
+iterations [{iteration,query,source,retrieved:[records]}] for organizer-local
+incremental import states and cumulative coverage per iteration.
 Usage: coverage_gap.py input.json [output.json] | --self-test
 """
 import json, re, sys, unicodedata
@@ -105,6 +111,40 @@ def coverage(ref_records, retrieved):
             "matched_detail": matched, "fuzzy_matches_needing_verification": fuzzy,
             "_missed_records": missed}
 
+
+UNUSABLE_STATUS={"retracted","unavailable","identifier_anomaly","withdrawn","撤稿","无法获取","标识异常"}
+def is_unusable(ref):
+    return ref.get("usable") is False or str(ref.get("status","")).lower() in UNUSABLE_STATUS
+def graph_summary(data, deduped_refs):
+    edges=(data.get("reference_graph") or {}).get("edges") if isinstance(data.get("reference_graph"),dict) else data.get("reference_graph")
+    if edges is None:
+        edges=[]
+        for r in deduped_refs:
+            for to in r.get("references") or []: edges.append({"from":r.get("id"),"to":to})
+            for frm in r.get("cited_by") or []: edges.append({"from":frm,"to":r.get("id")})
+    ids={r.get("id") for r in deduped_refs}
+    dangling=[e for e in edges if e.get("from") not in ids or e.get("to") not in ids]
+    degree={}
+    for e in edges:
+        for k in ("from","to"):
+            if e.get(k) in ids: degree[e[k]]=degree.get(e[k],0)+1
+    return {"edges_total":len(edges),"dangling_edges":dangling,
+            "nodes_with_edges":len(degree),
+            "isolated_reference_ids":[r.get("id") for r in deduped_refs if degree.get(r.get("id"),0)==0]}
+def iteration_summary(data, deduped_refs):
+    out=[]; cumulative=[]
+    for it in data.get("iterations") or []:
+        recs=it.get("retrieved") or []
+        cumulative=cumulative+recs
+        c=coverage(deduped_refs,cumulative); c.pop("_missed_records")
+        states={}
+        for r in recs: states[r.get("import_state","unspecified")]=states.get(r.get("import_state","unspecified"),0)+1
+        out.append({"iteration":it.get("iteration"),"query":it.get("query"),
+                    "source":it.get("source"),"imported":len(recs),
+                    "import_states":states,"cumulative_matched":c["matched"],
+                    "cumulative_coverage":c["coverage"]})
+    return out
+
 def analyze(data):
     ref_block = data.get("reference_set", {})
     ref_records = ref_block.get("records", [])
@@ -142,6 +182,30 @@ def analyze(data):
         c = coverage(deduped_refs, [r for r in retrieved if r.get("source") == s])
         c.pop("_missed_records")
         per_source[s] = {"matched": c["matched"], "coverage": c["coverage"]}
+    # v3: gross vs evaluable denominator, unique source contribution, reconciliation
+    unusable=[r for r in deduped_refs if is_unusable(r)]
+    evaluable=[r for r in deduped_refs if not is_unusable(r)]
+    eval_cov=coverage(evaluable,retrieved); eval_cov.pop("_missed_records")
+    matched_ids={m["reference_id"] for m in base["matched_detail"]}
+    source_hits={}
+    for src in sources:
+        c=coverage(deduped_refs,[r for r in retrieved if r.get("source")==src]); c.pop("_missed_records")
+        source_hits[src]={m["reference_id"] for m in c["matched_detail"]}
+    unique_hits={src:sorted(ids-set().union(*[v for k,v in source_hits.items() if k!=src]) if len(source_hits)>1 else ids)
+                 for src,ids in source_hits.items()}
+    unknown_n=by_reason.get("unknown_insufficient_evidence",0)
+    if attribution and unknown_n/len(attribution)>1/3:
+        warnings.append(f"unknown 归因占比 {unknown_n}/{len(attribution)} 超过 1/3,漏检分析未完成,须补查诊断字段")
+    if unusable:
+        warnings.append(f"不可用参考记录 {len(unusable)} 条(撤稿/无法获取/标识异常),毛分母与可评价分母两个口径均已报告")
+    reconciliation={
+      "reference_raw":len(ref_records),"duplicates_removed":len(ref_dups),
+      "reference_deduped":len(deduped_refs),"matched":base["matched"],"missed":base["missed"],
+      "matched_plus_missed_equals_deduped":base["matched"]+base["missed"]==len(deduped_refs),
+      "attribution_sum":sum(by_reason.values()),
+      "attribution_equals_missed":sum(by_reason.values())==base["missed"],
+      "unusable":len(unusable),"evaluable":len(evaluable),
+      "evaluable_plus_unusable_equals_deduped":len(evaluable)+len(unusable)==len(deduped_refs)}
     result = {"reference_provenance": ref_block.get("provenance"),
               "reference_independent": independent,
               "denominator_definition": "独立参考集去重后条数；严禁以检出集定义分母",
@@ -150,6 +214,16 @@ def analyze(data):
               "per_source_coverage": per_source,
               "miss_attribution": attribution,
               "misses_by_reason": by_reason,
+              "miss_rate":(round(base["missed"]/len(deduped_refs),4) if deduped_refs else None),
+              "unknown_attribution_share":(round(unknown_n/len(attribution),4) if attribution else None),
+              "denominators":{"gross":len(deduped_refs),"evaluable":len(evaluable),
+                "unusable_ids":[r.get("id") for r in unusable],
+                "coverage_gross":base["coverage"],"coverage_evaluable":eval_cov["coverage"],
+                "note":"两个口径都报,禁止只报高者;主结论注明所用口径"},
+              "unique_source_hits":unique_hits,
+              "reference_graph":graph_summary(data,deduped_refs),
+              "iterations":iteration_summary(data,deduped_refs),
+              "reconciliation":reconciliation,
               "warnings": warnings}
     supp = data.get("supplementary_retrieved")
     if supp is not None:
@@ -162,6 +236,8 @@ def analyze(data):
         result["supplementary_note"] = ("补检后覆盖率仍以同一参考集为分母复算；"
                                         "补检新增但不在参考集内的文献单列，不进分子")
         ref_keys = {norm_doi(r.get("doi")) or norm_title(r.get("title")) for r in deduped_refs}
+        after_ids={m["reference_id"] for m in after["matched_detail"]}
+        result["supplementary_newly_matched_ids"]=sorted(after_ids-matched_ids)
         result["supplementary_outside_reference"] = [
             r.get("id") for r in supp
             if (norm_doi(r.get("doi")) or norm_title(r.get("title"))) not in ref_keys]
@@ -198,6 +274,24 @@ def self_test():
     bad = analyze({"reference_set": {"independent": False, "records": [{"id": "X", "doi": "10.1/a"}]},
                    "retrieved": [{"id": "S1", "doi": "10.1/a"}]})
     assert any("同义反复" in w for w in bad["warnings"])
+    # v3: reconciliation / denominators / graph / iterations / newly matched
+    assert out["reconciliation"]["matched_plus_missed_equals_deduped"] is True
+    assert out["reconciliation"]["attribution_equals_missed"] is True
+    assert out["supplementary_newly_matched_ids"]==["G3"]
+    assert out["unique_source_hits"]["PubMed"]==["G1"]
+    v3=analyze({"reference_set":{"provenance":"graph","independent":True,"records":[
+        {"id":"A","doi":"10.1/a","title":"A"},{"id":"B","doi":"10.1/b","title":"B","status":"retracted"},
+        {"id":"C","doi":"10.1/c","title":"C"}]},
+      "retrieved":[{"id":"S1","doi":"10.1/a","title":"A","source":"Crossref"}],
+      "reference_graph":{"edges":[{"from":"A","to":"C"},{"from":"A","to":"ZZ"}]},
+      "iterations":[{"iteration":1,"query":"q1","source":"Crossref",
+                     "retrieved":[{"id":"S1","doi":"10.1/a","source":"Crossref","import_state":"new"}]},
+                    {"iteration":2,"query":"q2","source":"EuropePMC",
+                     "retrieved":[{"id":"S2","doi":"10.1/c","source":"EuropePMC","import_state":"new"}]}]})
+    assert v3["denominators"]["gross"]==3 and v3["denominators"]["evaluable"]==2
+    assert v3["denominators"]["coverage_evaluable"]==0.5
+    assert len(v3["reference_graph"]["dangling_edges"])==1
+    assert [i["cumulative_matched"] for i in v3["iterations"]]==[1,2]
     print("OK coverage_gap self-test passed")
 
 if __name__ == "__main__":

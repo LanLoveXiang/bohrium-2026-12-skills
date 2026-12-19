@@ -43,3 +43,4 @@ python3 scripts/design_builder.py --self-test
 输入两因素问题与预实验效应量，运行design_builder.py得到变量表、每组样本量粗算、全因子运行数与随机化盲法清单，演示方案骨架的生成与核算。
 - 输出为结构化 JSON 或 Markdown 文本，可直接进入 SKILL.md 定义的后续步骤。
 - 自检命令应输出 OK 且退出码为 0。
+- v2 字段演示：input.json 另含有限域 parameters、cost_items/budget、steps 关键路径与 candidate_plans 两版本对比；实跑输出 groups=6、total_runs=12、recommended_version=v2（v1 参数 200 超出有限域 [80,120,160]）、关键路径时长 5。自造数据，仅演示接口。
