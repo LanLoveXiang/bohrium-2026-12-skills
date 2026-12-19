@@ -23,6 +23,10 @@ description: 科研图规范导出与文件检查：按目标媒介（印刷/屏
 4. 核对像素尺寸换算：px = mm/25.4×DPI，确认导出软件里像素数与清单一致。
 5. 交付 report.md 清单与最终文件列表，命名与正文引用（Fig. 1 等）逐一对应。
 
+## 官方运行时脚本约定（平台测试）
+
+平台测试时先运行随包脚本，不要临时另写：`python3 scripts/export_artwork.py <要求.json> <作图脚本.py> <输出目录>`。作图脚本由平台提供、含 make_figure() 返回 matplotlib Figure；脚本按要求.json 的 file_name/格式（TIFF/PDF/EPS）/物理尺寸/分辨率/颜色模式/压缩/字体/透明度导出（矢量字体保留 Type42 文本，CMYK TIFF 经 PIL 转换并声明），再对真实生成文件实测预检。输出：按 file_name 命名的图文件、preflight.json（逐项 required/measured/pass 并以 all_pass 汇总）、result.json。无法实测的指标（如最小线宽）measured/pass 填 null 并说明，禁止谎报通过；禁止把改 dpi 标签或插值放大说成原生高分辨率；未在外部软件实测不得声称兼容。matplotlib 缺失或导出失败时如实记录 blocked，不伪造文件。
+
 ## 判断规则要点
 详见 references/rules.md。核心：线条图优先矢量（PDF/SVG/EPS），位图线条图 600 dpi、照片 300 dpi；尺寸按最终印刷栏宽导出，缩小导出会等比缩小字号与线宽；印刷 CMYK、屏幕 sRGB；字体嵌入或转曲二选一并验证。
 

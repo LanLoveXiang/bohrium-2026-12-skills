@@ -24,6 +24,10 @@ description: 对 XRD 图稿做数据自查（2θ 范围、步长均匀性、重�
 5. 修复标注后更新 input.json 重跑，标注全部 matched 或保留项已声明；重绘 SVG 与数据点逐点对应。
 6. 汇总 result.json，evidence 定位到数据范围/峰位/标注。
 
+## 官方运行时脚本约定（平台测试）
+
+平台测试时先运行随包脚本，不要临时另写：`python3 scripts/fix_figure.py <图稿包目录> <输出目录>`。输入包含 figure.svg、figure.png、data.json、tools/svg2png.py。脚本以 data.json 为唯一依据核对峰位标签、样品名称、PDF 标准卡片编号与图例颜色对应关系，只修正错误标注/图例，绝不改实验曲线数据与数据位置，原本正确的元素不误报不误改。输出到输出目录：figure.svg（修复后矢量图）、figure.png（优先调用输入包 tools/svg2png.py 重新导出，失败时在 result.json 如实记录、不伪造位图）、issues.json（逐项 element/issue/before/after/basis/fixed，须与实际改动相符）、result.json。运行后逐条核对 issues.json 与 SVG 实际差异，确认无多改漏改再交付。
+
 ## 判断规则要点
 
 详见 references/rules.md。核心：峰检测是局部极大加相对阈值的确定性算法，不平滑不拟合，弱峰/肩峰可能漏检须声明；标注核对容差默认 0.3°，容差内 matched 不等于指数正确；步长均匀性以中位数为基准，偏离超 20% 逐个列出；重绘只用给定数据点，不补点、不平滑、不改强度。
