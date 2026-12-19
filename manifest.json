@@ -11,7 +11,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "73",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/01-literature-screening-ranking",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -23,7 +23,7 @@
       "status": "done_local_validated",
       "priority": 1,
       "public_best": "80.33",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/02-multi-database-search",
       "notes": "已知challenge_id；登录下载任务包后复核输出契约"
     },
     {
@@ -35,7 +35,7 @@
       "status": "done_local_validated",
       "priority": 2,
       "public_best": "79.67",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/03-latest-literature-tracking",
       "notes": "已知challenge_id；登录下载任务包后复核输出契约"
     },
     {
@@ -47,7 +47,7 @@
       "status": "done_local_validated",
       "priority": 1,
       "public_best": "83.00",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/04-search-coverage-gap-analysis",
       "notes": "已知challenge_id；登录下载任务包后复核输出契约"
     },
     {
@@ -59,7 +59,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/05-literature-quality-appraisal",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -71,7 +71,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/06-patent-technical-search",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -83,7 +83,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/07-document-parsing",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -95,7 +95,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/08-scientific-figure-parsing",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -107,7 +107,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/09-literature-translation",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -119,7 +119,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/10-multi-document-synthesis",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -131,7 +131,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/11-formula-parsing-reasoning",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -143,7 +143,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/12-paper-reproduction-validation",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -155,7 +155,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/13-literature-data-cleaning-standardization",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -167,7 +167,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/14-nanopublication",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -179,7 +179,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/15-literature-knowledge-graph",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -191,7 +191,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/16-academic-paper-writing",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -203,7 +203,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/17-latex-writing-compilation",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -215,7 +215,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/18-ai-feature-revision",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -227,7 +227,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/19-ai-feature-editorial-assessment",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -239,7 +239,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/20-defensive-expression-prevention",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -251,7 +251,7 @@
       "status": "done_local_validated",
       "priority": 1,
       "public_best": "87.04",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/21-defensive-expression-removal",
       "notes": "已知challenge_id；登录下载任务包后复核输出契约"
     },
     {
@@ -263,7 +263,7 @@
       "status": "done_local_validated",
       "priority": 2,
       "public_best": "79.00",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/22-defensive-writing-trigger-scope",
       "notes": "已知challenge_id；登录下载任务包后复核输出契约"
     },
     {
@@ -275,7 +275,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/23-bilingual-terminology-base",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -287,7 +287,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "75",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/24-research-library-file-management",
       "notes": "已知challenge_id；登录下载任务包后复核输出契约"
     },
     {
@@ -299,7 +299,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "70.67",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/25-literature-auto-classification",
       "notes": "已知challenge_id；登录下载任务包后复核输出契约"
     },
     {
@@ -311,7 +311,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "73",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/26-research-knowledge-base-qa",
       "notes": "已知challenge_id；登录下载任务包后复核输出契约"
     },
     {
@@ -323,7 +323,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/27-reading-annotation-knowledge-capture",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -335,7 +335,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "70",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/28-deep-research",
       "notes": "已知challenge_id；登录下载任务包后复核输出契约"
     },
     {
@@ -347,7 +347,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "73",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/29-systematic-literature-review",
       "notes": "已知challenge_id；登录下载任务包后复核输出契约"
     },
     {
@@ -359,7 +359,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/30-research-frontier-trend-analysis",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -371,7 +371,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/31-research-topic-innovation-assessment",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -383,7 +383,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/32-citation-fact-verification",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -395,7 +395,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/33-methods-statistics-review",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -407,7 +407,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/34-logic-argumentation-review",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -419,7 +419,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/35-research-data-cleaning",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -431,7 +431,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/36-statistical-analysis-interpretation",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -443,7 +443,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/37-research-data-visualization",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -455,7 +455,7 @@
       "status": "done_local_validated",
       "priority": 1,
       "public_best": "84.00",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/38-multi-step-data-analysis-agent",
       "notes": "已知challenge_id；登录下载任务包后复核输出契约"
     },
     {
@@ -467,7 +467,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/39-figure-series-style-unification",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -479,7 +479,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/40-diagram-arrow-layout-correction",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -491,7 +491,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/41-local-edit-version-protection",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -503,7 +503,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/42-figure-text-bilingual-typesetting",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -515,7 +515,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/43-xrd-figure-check-repair",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -527,7 +527,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/44-battery-cycling-plots",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -539,7 +539,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/45-fluorescence-microscopy-scale-bar",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -551,7 +551,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/46-bio-sample-counting-error-bars",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -563,7 +563,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/47-curve-data-recovery-redraw",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -575,7 +575,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/48-figure-export-file-check",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -587,7 +587,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/49-paper-to-academic-ppt",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -599,7 +599,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/50-academic-ppt-generation-editing",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -611,7 +611,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/51-academic-ppt-template-adaptation",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -623,7 +623,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/52-experimental-design-generation",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -635,7 +635,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/53-experimental-feasibility-assessment",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -647,7 +647,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/54-experimental-parameter-optimization",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -659,7 +659,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/55-experimental-results-anomaly-analysis",
       "notes": "登录下载任务包后复核输出契约"
     },
     {
@@ -671,7 +671,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "0",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/56-personal-research-plugin",
       "notes": "已知challenge_id；登录下载任务包后复核输出契约"
     },
     {
@@ -683,7 +683,7 @@
       "status": "done_local_validated",
       "priority": 3,
       "public_best": "0",
-      "github_url": "TODO",
+      "github_url": "https://github.com/LanLoveXiang/bohrium-2026-12-skills/tree/main/challenges/57-collaborative-research-plugin",
       "notes": "已知challenge_id；登录下载任务包后复核输出契约"
     }
   ]
