@@ -11,3 +11,5 @@
 ## 好效果
 
 投稿前揪出步长拼接、丢点、标注错位这类审稿人一眼能看出的硬伤，并区分修复方式（校横轴还是挪标注）。使用者拿到逐标注结论与可编辑重绘图，强峰漏标只报峰位不编指数，科学判断留给查标准卡片的人。
+
+本轮修复记录（交付完整性）：上轮平台反馈为 "The grader did not find a complete, genuinely-derived solution"，即平台 Agent 未产出完整交付物（终分 0）。本轮未改脚本逻辑与判断规则，只把交付流程写死在 SKILL.md 正文第一步：脚本确切路径 `/skills/weekly-skill/scripts/fix_figure.py` 与完整调用命令、先 `ls -R /input` 并读 `/input/case.json` 定位图稿包目录（不假设文件名）、输出固定 `/app/output`、先落盘 result.json 骨架再运行脚本、逐项验证 figure.svg/figure.png/issues.json/result.json 存在且非空、缺失必须当场补产（含 PNG 三路导出与手工降级修复，禁止只写说明不产文件）、补全 result.json 全部字段、结束前 `ls -la /app/output` 自检清单写入 evidence/uncertainties；references/rules.md 新增交付完整性异常处置表。此为流程修复说明，不声称任何新分数，实际效果待平台复测。

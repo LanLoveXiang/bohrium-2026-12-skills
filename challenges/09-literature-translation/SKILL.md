@@ -3,6 +3,17 @@ name: literature-translation-fidelity
 description: 翻译科研文献时使用：逐段核对数字、单位、引用标记、公式与术语译法一致性，防止漏译、改数与术语漂移
 ---
 
+## 平台执行协议（最先执行，优先于下文一般步骤）
+
+1. **先读输入**：先读 `/input/case.json`（取 `case_id`、`output_contract` 全部字段、翻译范围与方向）与 `/input/materials/` 材料清单（登记文件名、页数、是否有文本层、图表/公式数量）；材料与任务描述不一致时以实际材料为准并记入 `log`。PDF 无文本层/扫描件先登记不可读页码范围，不假设内容。
+2. **骨架先落盘（save early）**：翻译前先把 `result.json` 骨架写到 `/app/output/result.json`：含 `case_id` 与 `output_contract` 全部字段，`status="partial"`，段落台账先填总数与各段 `未译`。每译完一批段落就回写，禁止攒到最后。
+3. **段落台账（防漏段）**：先切分并编号全部译段 S1、S2…，标题、摘要、正文、图注、表注、表头、脚注分别成段，参考文献条目单列一类（默认保留原文并声明）。`result.coverage` 必须对账：`total_segments = translated + retained_original + unreadable`，三项之和不等于总数时不许交付 completed。跨页/跨栏被切断的段落合并为一段并在台账注明页码范围，不重复译、不错位。
+4. **强制双语对照表**：译文交付为段号对照表，每段含 `segment_id`、原文定位（页码/章节/段号）、原文、译文、术语命中（本段用到的术语表条目）、译注（意译/换算/原文疑误，无则空）。每段译文必须能指回原文具体段落；指不回的段落视为未完成。
+5. **术语先锁定后翻译**：翻译正文前先建/确认术语表（source_term/approved/variants），标题、摘要、正文、图注、结论全程只用 approved 译法；译完全篇后按 `term_usage` 回填核查，漂移段逐段改回批准译法。
+6. **脚本实际运行**：全部段落初译完成后、交付前，把原文段/译文段/术语表写成 `translation_check.json` 并实际运行 `python3 scripts/check_translation_fidelity.py translation_check.json --out fidelity_report.json`；error 逐条改译文后复跑直至 error=0，warning 逐条处置或书面解释；报告原样存 `/app/output/`，`fidelity_errors/fidelity_warnings/term_usage` 摘要写入 `result` 与 `evidence`。脚本没跑成时在 `log` 写明原因且 status 不得为 completed。
+7. **人工确认清单**：`result.human_confirm` 逐条列需人工确认项：段号、原文句、所选译法、存疑原因（歧义/无通行译法/原文疑误/公式为图片）、影响范围；译不准的明确标注，不含混带过。
+8. **结束前自检**：逐项对照——`output_contract` 字段齐全；台账对账成立；fidelity error=0；每段有原文定位；图表编号/公式编号/引用标记一一对应；`status` 与实际完成度一致；`uncertainties` 列全未译/不可读/存疑段。最后用 `python3 -m json.tool /app/output/result.json` 校验 JSON 可解析。
+
 # 文献翻译
 
 ## 触发 / 不触发

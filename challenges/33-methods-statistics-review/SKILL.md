@@ -3,6 +3,15 @@ name: methods-statistics-review
 description: 审查研究方法与统计:复算t检验与p值、效应量、样本量、多重比较校正,按设计给出检验选择决策
 ---
 
+## 平台执行协议（最先执行，优先于下文一般步骤）
+
+1. **先读输入**：先读 `/input/case.json`（取 `case_id`、`output_contract` 全部字段、任务约束）与 `/input/materials/` 材料清单（逐个登记文件名、页数/段落数、图表数、是否可解析）；材料与任务描述不一致时以实际材料为准并记入 `log`。稿件是 PDF 时读实际 PDF 文本层，不假设标签即内容。
+2. **骨架先落盘（save early）**：动手审查前，先把 `result.json` 骨架写到 `/app/output/result.json`：含 `case_id` 与 `output_contract` 全部字段（无契约字段时用下文输出契约字段），`status="partial"`，各检查面先填 `未检查`。之后每完成一个检查面就回写更新，禁止攒到最后一次性写。
+3. **强制结构化审查单**：`result.findings` 是逐条问题表，每条必须含：`id`（F1、F2…）、`facet`（五检查面之一：研究设计/变量定义/统计方法/样本量/结果报告）、`cross_facet`（六类审查面映射：事实核验/引用支持/方法设计/统计报告/论证链/学术规范，可多选）、`location`（节号+段落/表号/图号）、`quote`（原文原句或原值，逐字摘录）、`defect_type`（仅四选一：事实错误/证据不足/规范问题/建议性意见）、`severity`（严重/一般/建议，判定阈值见 rules.md）、`basis`（判断依据：方法学常识或复算数字）、`revision`（作者可逐条回复的修改建议）、`status`（问题/待复核）。没有 `location+quote` 的意见不许写入 findings，只能进 `uncertainties`。
+4. **覆盖矩阵**：`result.coverage` 逐面给出五检查面与六类审查面各自的状态（通过/问题/待复核/未检查）与 findings 条数；某一面无问题也要写「通过+核查了什么」，不许整面缺席。区分「作者没有报告」（证据不足/规范问题）与「作者做错了」（事实错误），不得混写。
+5. **脚本实际运行**：抽取完全部报告统计量（t/df/p/效应量/CI/各比较 p 值/样本量参数）后、写 findings 之前，把它们组装为输入 JSON 实际运行 `python3 scripts/stats_review.py --input <输入>`（design/reported/multiple_p/sample_size/welch_t 按材料有无组合）；脚本原始输出存 `/app/output/stats_review.json`，关键复算值（复算 p、校正后 p、反算 n、推荐检验）逐条写入对应 finding 的 `basis` 与 `evidence`（source 写脚本输出文件名）。脚本没跑成时在 `log` 写明原因，相关 finding 标待复核，不许凭心算填数。
+6. **结束前自检**：逐项对照——`output_contract` 字段是否齐全；每条 finding 是否有 location/quote/defect_type/severity/revision；coverage 五面+六类是否都有状态；严重度是否与缺陷性质相称（未把建议写成重大缺陷、未把硬伤写成建议）；`status` 与实际完成度是否一致；`uncertainties` 是否列出全部待复核与未检查项。最后用 `python3 -m json.tool /app/output/result.json` 校验 JSON 可解析，校验不过先修 JSON 再交付。
+
 # 研究方法与统计审查
 
 ## 触发 / 不触发

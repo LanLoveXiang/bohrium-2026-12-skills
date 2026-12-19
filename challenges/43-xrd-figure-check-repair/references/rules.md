@@ -23,3 +23,21 @@
 ## 6. 常见坑
 
 拿作图软件平滑后的数据当原始数据自查；标注抄录时按"应该的位置"抄导致查不出错位；容差设太宽把错位标成 matched；步长不均直接插值补齐；强峰无标注就顺手编一个指数；重绘时纵轴截断把弱峰切掉不声明；多谱线图只查第一条。
+
+## 7. 交付完整性异常处置表（平台测试）
+
+评分只看 /app/output 实际落盘文件；下表任一情形都必须当场处置并继续产出，禁止只汇报失败就结束。强制顺序（定位输入→result.json 骨架→运行脚本→逐项验证→补产→补全 result.json→ls 自检）见 SKILL.md 文首第一步。
+
+| 异常 | 处置 |
+|---|---|
+| 不知道图稿包目录在哪 | `ls -R /input` + 读 `/input/case.json`，找同时含 figure.svg 与 data.json 的目录；不假设目录名/文件名 |
+| 脚本路径找不到 | 脚本确切路径 `/skills/weekly-skill/scripts/fix_figure.py`；先 `ls /skills/weekly-skill/scripts/` 核对实际文件名，禁止凭相对路径 `scripts/...` 猜当前目录 |
+| 脚本报路径类错误 | 重新定位图稿包目录，修正参数后重试一次完整命令：`python3 /skills/weekly-skill/scripts/fix_figure.py "<PKG>" /app/output` |
+| 脚本重试仍失败/解析报错 | 手工降级：读 data.json 与输入 figure.svg，只改确证的标签/样品名/卡片号/图例颜色（曲线不动），真实生成 figure.svg + issues.json，再导出 PNG、写 result.json；失败与降级如实记入 log/uncertainties |
+| figure.svg 缺失/为空 | 复制输入 SVG 后按 data.json 手工修正；无输入 SVG 时依据 data.json 数据重绘。不得只写说明不产文件 |
+| issues.json 缺失/为空 | 手工写逐项数组与实际改动对账；无问题写真实落盘的 `[]` 并在 result.json 说明已核对清单 |
+| figure.png 缺失 | 依次试输入包 tools/svg2png.py、rsvg-convert、cairosvg；全失败才允许缺失并记录每次报错、status=partial。禁止用输入旧 PNG 冒充重新导出，禁止造空/假 PNG |
+| result.json 缺失/字段不全/case_id 为 null 但 case.json 有值 | 按 SKILL.md 第 5 步字段手工补全，case_id 以 /input/case.json 为准原样回填 |
+| data.json 缺失/不可解析 | 原样复制输入 SVG、不做无依据修改，issues.json=`[]`，导出 PNG，status=partial 并记录无修复依据 |
+| 输入连 figure.svg 都没有 | 才允许 status=blocked，且 result.json 与 issues.json（`[]`）仍必须落盘到 /app/output |
+| 结束前自检 | `ls -la /app/output` 清单写入 result.json evidence/uncertainties，artifacts 与实际文件一致；缺必交文件回补产步骤 |

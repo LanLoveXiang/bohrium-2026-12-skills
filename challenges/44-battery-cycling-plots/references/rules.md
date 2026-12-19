@@ -25,3 +25,21 @@
 
 ## 证据要求
 每条结论定位到输入文件与循环号，保留原始容量值；result.json 的 evidence 至少覆盖参考圈容量、末圈保持率、每个异常圈的原始值与标记理由。脚本版本与规则版本写入 log，数值可由 metrics.csv 复算。
+
+## 交付完整性异常处置表（平台测试）
+
+评分只看 /app/output 实际落盘文件；下表任一情形都必须当场处置并继续产出，禁止只汇报失败就结束。强制顺序（定位输入→result.json 骨架→运行脚本→逐项验证→补产→补全 result.json→ls 自检）见 SKILL.md 文首第一步。
+
+| 异常 | 处置 |
+|---|---|
+| 不知道 CSV/配置 JSON 在哪、叫什么 | `ls -R /input` + 读 `/input/case.json`，按扩展名与文件头（CSV 表头、JSON 键名）判定测试记录 CSV 与作图配置 JSON；不假设文件名。case.json 是平台案例文件，不等于作图配置 |
+| 多个 CSV/JSON 候选 | 读 case.json 字段与各文件头判定，判定依据记入 result.json log |
+| 脚本路径找不到 | 脚本确切路径 `/skills/weekly-skill/scripts/plot_cycles.py`；先 `ls /skills/weekly-skill/scripts/` 核对实际文件名，禁止凭相对路径 `scripts/...` 猜当前目录 |
+| 脚本报路径/参数错误 | 重新定位 CSV 与配置路径、核对参数顺序 `<数据.csv> <要求.json> /app/output`，修正后重试一次完整命令 |
+| 脚本重试仍失败/列名解析报错 | 先查 CSV 表头与配置键名，选对文件可再重试一次；仍失败手工降级：按 CSV 逐循环容量与配置口径重算比容量/CE/保持率（缺值留空不补造），真实生成 figure.svg + metrics.csv + result.json；失败与降级如实记入 log/uncertainties |
+| figure.svg 缺失/为空/只有空壳 | 按 CSV 与配置手工重绘双联 SVG（轴标签带单位、图例齐全）真实落盘；不得只写说明不产文件 |
+| metrics.csv 缺失/为空 | 逐循环重算指标后真实生成，原始容量与指标可手算回溯 |
+| result.json 缺失/字段不全/case_id 为 null 但 case.json 有值 | 按 SKILL.md 第 5 步字段手工补全，case_id 以 /input/case.json 为准原样回填 |
+| 缺号循环/缺值 | 不补造测量结果，缺号与缺值逐条写入 uncertainties，图与 metrics.csv 如实留空/断开 |
+| CSV 或配置缺失/不可读 | status=blocked/partial 并写明缺什么、已完成什么；能算的部分照常产出 figure.svg/metrics.csv，result.json 仍必须落盘 |
+| 结束前自检 | `ls -la /app/output` 清单写入 result.json evidence/uncertainties，artifacts 与实际文件一致；缺必交文件（figure.svg、result.json 及 metrics.csv）回补产步骤 |

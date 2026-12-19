@@ -11,3 +11,5 @@
 ## 好效果
 
 避免两种错误：把文体问题上升为诚信指控伤害作者，或把虚构引用当语言问题放行损害期刊信誉。
+
+迭代记录（2026-12-19）：对照题面发现旧版以「严重度定级」为中心，与本题「逐候选二元判应修改/应保留、不改写、不扩大范围」错位，本轮整体对齐：SKILL.md 新增「平台执行协议」并重写正文为逐候选六字段交付表（candidate_id/feature/verdict/context_function/evidence/handling）+三问判别；references/rules.md 重写为三问判别法、常见形式分语境判定表、体裁要点、handling 模板、严重误伤红线与异常处置表；scripts/editorial_assessment.py 改为候选覆盖与字段校验器（缺项/重复/多余/verdict 二值/字段非空），examples 同步更新。自测：脚本 --self-test 通过，示例输入校验 ok=true；shared/validate.py --run-scripts --only=09,19,33 通过（3 包 0 错误 0 警告）。未编造新分数，效果待平台复跑。
