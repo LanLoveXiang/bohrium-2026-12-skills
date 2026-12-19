@@ -1,0 +1,22 @@
+[
+  {
+    "id": "E001",
+    "source_id": "S001",
+    "quote": "比表面积采用……模型计算（合成引文）",
+    "locator": "方法节第1段",
+    "reading_scope": "摘要与方法节",
+    "term_ids": [
+      "T001"
+    ]
+  },
+  {
+    "id": "E002",
+    "source_id": "S001",
+    "quote": "总孔容取相对压力……处吸附量换算（合成引文）",
+    "locator": "方法节第2段",
+    "reading_scope": "摘要与方法节",
+    "term_ids": [
+      "T002"
+    ]
+  }
+]

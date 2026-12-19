@@ -1,0 +1,24 @@
+[
+  {
+    "id": "C001",
+    "action": "add",
+    "target_id": "T001",
+    "reason": "C02 建表新增（合成示例）",
+    "after": {
+      "zh": "比表面积",
+      "en": "specific surface area"
+    }
+  },
+  {
+    "id": "C002",
+    "action": "move_to_pending",
+    "target_id": "P001",
+    "reason": "全文未取得",
+    "before": {
+      "collection_status": "draft"
+    },
+    "after": {
+      "reason": "access_failed"
+    }
+  }
+]

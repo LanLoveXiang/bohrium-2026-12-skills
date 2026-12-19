@@ -49,3 +49,12 @@ python3 scripts/html_slides.py --self-test
 输入三页标题要点与备注，运行html_slides.py先做密度检查（逐页字数与超限标记），再生成自包含HTML幻灯：light主题、页码、备注区、键盘翻页。示例演示生成路径与检查报告格式。
 - 输出为结构化 JSON 或 Markdown 文本，可直接进入 SKILL.md 定义的后续步骤。
 - 自检命令应输出 OK 且退出码为 0。
+
+## 真实 PPTX 生成（本轮新增）
+同一 input.json（slides 别名格式）可直接生成可编辑 PPTX + 预览：
+```bash
+python3 scripts/build_deck.py examples/input.json --outdir /app/output --render
+python3 scripts/build_deck.py --edit starting.pptx --edits edits.json --outdir /app/output --render
+python3 scripts/build_deck.py --self-test
+```
+产出 presentation.pptx、presentation.pdf、preview/page-*.png、slides.html、evidence_map.md/csv、density_report.json、deck_manifest.json（编辑模式另有 edit_log.md）。示例数据为虚构，仅演示接口。

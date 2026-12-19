@@ -10,3 +10,17 @@
 好效果:读者能判断效应多大、准不准、重不重要;复核者重跑脚本数字一致。
 
 本包的增益机制:确定性脚本(scripts/stats_interpret.py,标准库实现,--self-test 自带断言)把可复算部分固定下来;判断规则(references/rules.md)把口径写成可执行条文;输出契约要求每条结论有证据定位与不确定性声明。对照无 Skill 的自由发挥,差异在于覆盖完整性、数字可复算与异常不静默。
+
+## 本轮迭代记录（第七批，目标分 ≥75）
+
+对照题面纠正错位：原版只处理清洗后两组/相关并声明不清洗不画图，与题面原始数据
+全流程（缺失/异常/重复/假设/图表/代码运行/数据库字段七类情形，含多组、连续结局
+回归、SQLite）实质错位。本轮：SKILL.md 重写为原始数据全流程协议（平台执行协议：
+盘点含 SQLite 只读表结构→result.json 骨架→清洗日志+统计表+解读结构化交付→脚本
+实跑→必交文件验证→字段自检→ls 确认）；stats_interpret.py 扩展至 v2（数据画像、
+JB/Levene 前提核查、ANOVA/Kruskal/两两 Holm、Mann-Whitney、配对、χ²/OR、
+Spearman、多元 OLS+VIF、--csv/--db 入口，向后兼容原 groups/correlation 输入）；
+rules.md 补缺失/异常/正态/方差阈值分级与异常处置表；示例扩展三组/配对/列联/回归。
+真实验证：stats_interpret.py --self-test 通过（新增断言覆盖 ANOVA/Kruskal/Holm、
+χ²/F 分布临界值、OR、回归、配对、画像缺失与重复计数、CSV 表分析）；合成 CSV 与
+SQLite 库在 /tmp 实跑通过（见本轮报告）。未做正式案例运行，不声称分数。

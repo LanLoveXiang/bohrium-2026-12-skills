@@ -11,3 +11,5 @@
 ## 好效果
 
 使用者拿到的图谱能直接进可视化与查询工具，且每条边可回溯到原文句子，质疑时有据可查。孤立节点与连通分量报告反过来暴露抽取遗漏，指导补抽方向。schema 与别名表沉淀后，后续文献按同一口径增量入图，图谱越积越可用，而不是每批数据重建一套。
+
+本轮迭代（第七批）：对照题面输入修订纠正错位——旧版是通用单批抽取校验、定位用页码式 locator、无跨篇台账与实跑查询；新版 SKILL.md 开头加平台执行协议（盘点 corpus-manifest/material/primary/secondary、result.json 骨架、双篇同图、source_id+paragraph_id+短引锚定、合并/不合并台账、≥3 查询实跑、必交验证），新增 scripts/kg_query.py（provenance 校验、跨篇候选未决检出、neighbors/relation/path/entity_search 四类查询执行、graph/nodes/edges/query_results/merge_ledger/report 导出，纯标准库），rules.md 增双篇专属规则与对齐分级表，示例定位改为 paragraph_id。真实验证：kg_query.py --self-test 与 kg_validate.py --self-test 均通过；另在 /tmp 用自造双源合成图谱实跑 kg_query.py CLI，3 查询执行、issue_types 为空、六个输出文件落盘。未做平台正式案例运行，不声称分数。

@@ -1,0 +1,32 @@
+[
+  {
+    "id": "T001",
+    "zh": "比表面积",
+    "en": "specific surface area",
+    "subdomain": "孔结构表征",
+    "definition": "单位质量材料可测得的表面积",
+    "usage_boundary": "须注明测定方法与计算模型，不同模型结果不可直接比较",
+    "aliases": [
+      "SSA"
+    ],
+    "evidence_ids": [
+      "E001"
+    ],
+    "collection_status": "collected",
+    "review_status": "not_reviewed"
+  },
+  {
+    "id": "T002",
+    "zh": "孔容",
+    "en": "pore volume",
+    "subdomain": "孔结构表征",
+    "definition": "单位质量材料中孔隙的总体积",
+    "usage_boundary": "须注明所取相对压力点或孔径范围",
+    "aliases": [],
+    "evidence_ids": [
+      "E002"
+    ],
+    "collection_status": "collected",
+    "review_status": "not_reviewed"
+  }
+]

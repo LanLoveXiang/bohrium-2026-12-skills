@@ -23,3 +23,47 @@ zh 中文术语、en 英文术语、abbr 缩写、domain 领域、source 来源�
 
 ## 8. 与翻译/写作流程的衔接
 翻译前先用目标文本术语清单跑覆盖率，未覆盖项补库后再译，避免边译边造词。写作中首次出现的术语用库中 approved 译法并给缩写全称；发现库中译法与语境不合时走变更流程，不在单篇文档里私自改译造成新的不一致。
+
+## 9. 题面对照：三环节与七件套（R01–R16 落地）
+
+评分不以条目数量、篇幅或方法复杂程度单独判断；增益主张（R05–R07）须同输入/模型/
+工具/预算对照，无对照不声称增益。申报领域与范围先声明，通用型按已验证领域分别交付。
+
+### 9.1 三环节处置表
+| 环节 | 输入 | 动作 | 产物要点 |
+|---|---|---|---|
+| C01 审计旧表 | existing-library/evidence、sources、provenance、source-cards | 逐行核对：重复表达归并、待核对中英对应回原文、无学术来源旧笔记降级 | 整理后术语表+待补证表+逐项问题与修订依据；不得把模拟旧表当选手成果 |
+| C02 建新表 | brief.json（领域/概念主题）、sources、source-cards | 自定规范表达、概念边界、证据关联；标明实际搜集范围 | 建表结果+待补证；离线不得声称联网检索 |
+| C03 维护更新 | 旧表、原证据、change-requests.json、来源索引/卡 | 逐项执行请求：核对应、合并重复词形、同论文不同入口合并、核边界、尝试新增、说明未取得全文影响 | 新版本+待补证+changes.json（合并去向、修改前后值）；保留原始版本与稳定 ID |
+
+### 9.2 证据分级与收录门槛
+- A 级（可 collected）：原文短引文+具体位置+阅读范围齐全，中英概念对应经语境核对，
+  定义与使用边界可由原文支撑。
+- B 级（collected 须注限制或 draft）：只有摘要/来源卡、位置不精确、对应关系单源支持。
+- C 级（pending）：仅关键词出现、无原文用法、来源未读/访问失败、概念对应存疑。
+关键词出现不建立定义；来源卡与 sources.json 同源不重复计数；同一论文不同入口
+（数据库页/期刊页/预印本）合并为一条 source，changes 记录合并去向。
+
+### 9.3 pending 原因分类（禁止混用）
+missing=材料未提供；unread=已有未读；access_failed=访问失败/全文未取得；
+concept_mismatch=概念确实不对应；insufficient_evidence=证据不足以定译/定界；
+conflicting_sources=来源冲突待裁决；needs_expert=须领域专家确认。
+每条 pending 写 reason_detail：缺什么、已查到什么、下一步补证动作。
+
+### 9.4 字段与关联纪律
+稳定 ID 一经分配不复用改义；合并保留主 ID 并在 changes 注明被并 ID 去向。
+collection_status=collected 仅表整理者收录，评审状态另记 review_status。
+terms.evidence_ids 与 evidence.term_ids 双向闭合；evidence.source_id 必须存在于
+sources；孤儿证据/来源逐条说明。结构校验（terminology_package_check）通过
+不等于学术核验通过，summary 分开声明两层结论。
+
+### 9.5 异常处置与复核入口
+| 情形 | 处置 |
+|---|---|
+| 全文未取得 | 相关条目 pending(access_failed)，summary 说明影响范围 |
+| 数量目标达不到 | 报实际收录数+缺口+pending 清单，不编造凑数 |
+| 旧表条目无来源 | 降 pending(insufficient_evidence) 或保留 draft 并标问题，不静默删除 |
+| 中英对应冲突 | 并列来源与分歧，首选注依据，状态待核 |
+| 材料与 input.json 不一致 | 以实际材料为准，run-log 记录差异 |
+复核顺序：包校验 errors 清零 → 计数三方一致 → 抽查 collected 引文回原文 →
+pending 原因抽查 → ls -la /app/output。

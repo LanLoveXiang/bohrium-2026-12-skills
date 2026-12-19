@@ -5,73 +5,76 @@ description: 撰写、修改或排查 LaTeX 论文源文件时使用：静态检
 
 # LaTeX 写作与编译
 
-LaTeX 排错靠定位不靠猜：先静态扫描结构问题（环境、引用、特殊字符），再结合编译日志逐条修复，每次只改一处并复检。
+交付标准四条：**编译得通**（在指定模板/引擎下真实编译出 PDF，报错定位到文件、行号、根因）、**改得对**（公式符号与编号、表格数值与列宽、交叉引用与参考文献、模板必填项符合原文意图与模板要求）、**交得可用**（结构清楚、可继续编辑维护的 .tex 源码 + .bib，不是 PDF/截图/无法编译的片段）、**复现得了**（记录引擎与版本、宏包、编译命令与轮次，他人可重建同一产物）。静态检查只是编译前的快速定位，**不能替代真实编译**；环境有 LaTeX 编译器时必须实际编译并验证 PDF。
 
-## 1. 触发 / 不触发边界
+## 平台执行协议（每个案例强制，按序执行）
 
-**触发（使用本 Skill）：**
-- 用户提供.tex（及.bib）要求排查编译错误、未定义引用、引用缺失
-- 从零或改写 LaTeX 论文源文件，要求结构正确可编译
-- 投稿前检查交叉引用与参考文献完整性
+1. **盘点**：`ls -R /input`，读 `/input/case.json` 与 task.md 全文；逐个打开材料（主 .tex、子文件、.bib、模板类/样式、图片、事实底稿、格式约束），记录工程结构：主文件、\input/\include 关系、documentclass、宏包、目标引擎/模板必填项、任务要求的改动点逐项清单。材料以实际文件为准，不按标签猜。
+2. **骨架先落盘**：`mkdir -p /app/work /app/output`，立即写 `/app/output/result.json` 骨架：`case_id`（原样回填）+ case.json 中 `output_contract` 的**全部字段**（逐字照抄字段名）+ `status:"partial"` + `uncertainties:[]`。之后增量回填，诚实的部分结果优于空白。
+3. **强制结构化交付表**：在 /app/work 写改动/核查表（改动点｜位置（文件:行）｜改前原文片段｜改后｜依据（底稿/模板条款/日志行）），每个事实、数字、引用判断必须有证据锚定：底稿原文片段、模板要求或编译日志定位；材料外事实不新增，缺失/冲突标注待人工确认。
+4. **脚本实跑**：先静态检查、再真实编译（确切命令见下），把两个脚本的 JSON 输出纳入 result.json 的 evidence/log；编译报错按 log 第一处错误定位修复，每次只改一处、复跑验证。
+5. **必交文件逐项验证、缺失补产**：对照下「输出契约」逐项 `ls -la /app/output` 核对；缺 PDF 就编译、缺 log/报告就补产；编译失败交 .tex 源 + .log + build_report.json 并如实记录，**不编造编译成功、不伪造 PDF**。
+6. **output_contract 自检**：逐字段核对 result.json 与 case.json 的 output_contract 一致，status 据实填 completed/partial/blocked。
+7. **收尾确认**：`ls -la /app/output` 确认产物在位、artifacts 与实际文件一一对应。失败如实记录、不编造。
 
-**不触发（不要使用本 Skill）：**
-- 只需写论文内容本身、不涉及 LaTeX 源码——走学术写作流程
-- PDF 视觉排版微调且源码无误——属版式调整，仍可用本 Skill 检查但不承诺视觉效果
-- Word 文档处理——非 LaTeX 任务
+## 触发 / 不触发边界
 
-## 2. 输入盘点
+触发：给 .tex 工程要求写作/改写/校对/模板适配/公式表格引用修复/编译排错；从事实底稿生成指定体裁、受众、格式的 LaTeX 稿件；投稿前核查交叉引用与参考文献并编译验证。
+不触发：纯内容写作且明确不要 LaTeX 产物；Word 文档处理。只要产物是 .tex/PDF 且涉及源码正确性，就走本 Skill。
 
-动手前先逐项盘点并记录在案，缺失项写入 uncertainties，不得假设不存在的材料存在：
-- 主.tex 文件与全部 \input/\include 子文件清单——只给主文件时声明子文件未核
-- .bib 文件——缺失则 cite 只能列出无法核验，写入 uncertainties
-- 编译日志.log（如有）——定位第一处错误，级联错误不逐条修
-- 目标期刊模板/文档类要求——不明时不擅自更换 documentclass
+## 输入盘点
 
-## 3. 执行步骤
+- 工程：主 .tex 与全部子文件、.bib、.cls/.sty 模板、图片路径；只给主文件时声明子文件未核。
+- 约束：目标期刊/会议/学位模板、文档类、引擎（中文稿 XeLaTeX+ctex）、必填项（标题/作者/摘要/关键词/致谢/声明等以模板为准）、体裁与受众。
+- 底稿与改动清单：事实、数字、引用来源；任务要求的每个改动点逐项登记，交付时逐项销账。
+- 缺失处理：无 .bib 则 cite 只能列键无法核验；模板缺失不臆造宏定义冒充；缺口写入 uncertainties。
 
-1. 盘点文件：主文件、子文件、bib、图片引用，记录缺失（产出：文件清单）
-2. 运行 `scripts/latex_static_check.py --tex main.tex --bib refs.bib`，得到 errors/warnings 分级清单（产出：静态检查 JSON）
-3. 有.log 时对照：以日志第一处错误为准，静态检查结果辅助定位根源（产出：错误根源判定）
-4. 逐条修复：环境配平→未定义 ref→缺失 bib 条目→特殊字符转义，每类修完复跑脚本（产出：修复后源码+复检 JSON）
-5. 新增内容时遵守引用纪律：先加 label 再写 ref，先加 bib 条目再 cite，键名唯一且可读（产出：增补源码）
-6. 过质量门，写 result.json，列明仍存在的 warnings 及保留理由（产出：终稿源码+result.json）
+## 执行步骤
 
-## 4. 判断规则要点
+1. 盘点 + 骨架 + 改动/核查表（见平台执行协议）。在 /app/work 复制工程副本再改，不覆盖 /input 原始输入。
+2. 静态检查定位结构问题：`python3 /skills/weekly-skill/scripts/latex_static_check.py --tex /app/work/main.tex --bib /app/work/refs.bib`，得 errors/warnings 分级清单（行号+原文摘录）。
+3. 写作/修改：按改动表逐项落地——公式（对齐、编号、符号上下标、单位与变量正斜体、定理环境）、表格（列宽、合并、三线表、宽表跨页，不靠缩放掩盖溢出）、引用（先 label 后 ref、先 bib 条目后 cite、键名唯一）、模板必填项逐项填。事实与数字只来自底稿并保留来源映射。
+4. 真实编译：`python3 /skills/weekly-skill/scripts/build_latex.py --tex /app/work/main.tex --outdir /app/output`。脚本自动探测 xelatex/pdflatex/lualatex/tectonic（中文优先 xelatex）、跑多遍处理交叉引用、首遍后跑 bibtex/biber、解析 log（首错定位、未定义 ref/cite、缺宏包/字体、overfull 数）、验证 PDF 存在且页数>0，产出 build_report.json 并复制 PDF+.log 到 /app/output。
+5. 编译-修复闭环：以 log 第一处错误为准（级联错误不逐条修），定位文件:行与根因→只改一处→复跑静态检查+编译，直到 errors 清零、未定义 ref/cite 清零（输出无 ??/[?]）、PDF 页数>0。每轮记录进 log。
+6. 终检：warnings 逐条处置或声明保留理由；diff 核对未改变正文事实（数值、结论句）；模板必填项逐项销账；记录引擎版本、编译命令与轮次、宏包清单（复现信息）。
+7. 回填 result.json，`ls -la /app/output` 收尾。
 
-完整规则见 `references/rules.md`，执行时必须打开对照。核心摘要：
-- errors 必须清零；warnings 逐条处置或声明保留理由，不静默忽略
-- 未定义 ref 的处置：补 label、改 ref 键名、或删引用句——三选一并记录，不留?? 进终稿
-- 缺失 bib 条目：向作者索取或标待补，绝不编造作者/年份/标题凑条目
-- 特殊字符在正文转义（\% \& \_ \#），URL 用 \url{}，数学模式内不转义下标
-- 不用 $$...$$ 写行内展示公式，用 equation/\[ \]；图表 label 放在 caption 之后
+## 编译失败 / 无引擎时降级（如实记录）
 
-## 5. 质量门（提交前逐项核对，不通过必须修复或显式声明）
+- 编译报错修不完：交付当前 .tex 源 + .log + build_report.json（status=compile_failed、首错定位），result.json status=partial，uncertainties 写明未解决的错误与已尝试的修复；不声称编译通过。
+- 环境无任何 TeX 引擎：build_latex.py 返回 engine_unavailable（退出码 3）且不生成 PDF；交付静态检查通过的源码 + latex_check_report.json + build_report.json，明确声明"未经实际编译验证"及所需引擎/宏包/字体。
+- 缺宏包/缺字体/模板类缺失：log_parse.missing_files_or_packages 逐项列出，能用等价宏包替代的说明差异，不能替代的标注待补，不删除功能假装通过。
 
-- 脚本复检 errors 为空，warnings 逐条有处置记录
-- 全部 \ref/\cite 键在 label/bib 中存在且无重复定义
-- 环境 begin/end 配平、花括号净深度为零
-- 未引用 label 与未引用 bib 条目已确认是保留还是删除
-- 修改未改变正文事实内容（数值、结论句）——diff 核对
+## 判断规则要点
 
-## 6. 异常与不确定性
+- errors 必须清零；warnings 逐条处置或声明保留，不静默忽略。未定义 ref 三选一（补 label/改键名/删引用句）并记录；缺失 bib 条目向作者索取或标待补，绝不编造作者/年份/标题。
+- label 带类型前缀（fig:/tab:/sec:/eq:）且紧跟 caption 之后；不用 $$…$$，用 equation/\[ \]；正文特殊字符转义（\% \& \_ \#），URL 用 \url{}，数学模式内不转义下标。
+- 不擅自更换 documentclass 或删除作者宏包；宏包加载顺序注意 hyperref 靠后；中文确认引擎与字体，不在 pdfLaTeX 下硬塞中文。
+- 详见 references/rules.md（错误分级、日志读法、异常处置表、复核入口），执行时逐条对照。
 
-- 无.bib：cite 核验降级为键清单，status 视任务目标定 partial 并说明
-- 宏包/模板缺失导致无法判断：标注所需模板，不臆造宏定义冒充模板功能
-- 子文件缺失：检查范围声明为已提供文件，未核部分写入 uncertainties
-- 编译器不可用：交付静态检查通过的源码，声明未经实际编译验证
+## 质量门（提交前逐项核对，不通过必须修复或显式声明）
 
-## 7. 输出契约
+- PDF 存在、%PDF 头正确、页数>0，build_report.json 记录引擎/版本/命令轮次可复现；无引擎或编译失败时如实记录降级，不伪造 PDF
+- 编译 log 首错已定位处置，未定义 ref/cite、缺宏包/字体逐项销账，模板必填项与改动点覆盖表齐全
+- result.json 含 case_id 与 output_contract 全部字段且 JSON 可解析
 
-产出文件：
-- main.tex（及修改的子文件）
-- latex_check_report.json（静态检查结果）
-- result.json
+## 异常与不确定性
 
-`result.json` 字段：`case_id`（原样回填，缺失填 null 并在 uncertainties 说明）、`result`（errors_fixed、warnings_remaining、undefined_refs、missing_bib_entries）、`evidence`（每条关键结论至少一条定位：claim/source/locator/quote_or_value）、`status`（completed/partial/blocked）、`uncertainties`（逐条列出，无则空数组）、`artifacts`（产出文件相对路径）、`log`（关键步骤与脚本调用记录，含规则版本）。原始输入不覆盖；中间产物与最终产物分开命名。
+- 缺宏包/缺字体/类文件缺失：按 rules.md 异常处置表降级并记录，不删改内容冒充通过
+- 文献不收敛、交叉引用未定：多跑一轮并记录轮次；仍不收敛写入 uncertainties 并声明限制
+- 材料缺失或模板要求不明：写入 uncertainties，不假设不存在的文件存在
 
-## 8. 禁止事项
+## 输出契约（/app/output，逐项必交，以案例 output_contract 为准）
 
-- 不编造参考文献条目填充缺失 cite
-- 不删除正文内容来消除报错（删引用句须记录并说明）
-- 不擅自更换 documentclass 或删除作者宏包
-- 不把静态检查通过说成编译通过——未经编译须声明
+- 目标产物：可编辑 .tex 源码（主文件+修改的子文件）与 .bib，满足指定体裁/受众/格式与模板必填项。
+- `main.pdf`（或主文件名.pdf）：真实编译产物，页数>0 已验证；编译失败/无引擎时缺此项必须在 result.json 如实声明原因。
+- `build_report.json` + 主文件 `.log`：引擎/版本/命令/轮次/log 解析/PDF 验证（复现与复核入口）。
+- `latex_check_report.json`：静态检查分级结果（修复前后各一份或终版+log 记录）。
+- 事实与来源映射 + 版本与边界：改动表/diff、数字与引用来源、人工确认项、材料缺口，写入 result.json 的 evidence/uncertainties/log（或独立 change_log.md 并在 artifacts 列明）。
+- `result.json`：case_id + output_contract 全部字段 + status/uncertainties/evidence/artifacts/log；evidence 每条含 claim/source/locator/quote_or_value，两脚本输出摘要纳入 evidence。
+
+## 禁止事项
+
+- 不编造参考文献条目、事实、数字填充缺失；不删除正文内容来消除报错（删引用句须记录说明）。
+- 不把静态检查通过说成编译通过；不伪造 PDF、页数、引擎版本或编译轮次。
+- 不覆盖 /input 原始文件；中间产物与最终产物分开命名。

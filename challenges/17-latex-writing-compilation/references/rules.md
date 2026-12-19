@@ -20,3 +20,23 @@ begin/end 同名配对且嵌套不交叉；表格列数与 & 个数一致（n �
 
 ## 7. 常见坑
 在 caption 前放 label；用 \ref 引用未编号的 section*；图片文件名含空格/中文导致路径错误；宏包加载顺序冲突（如 hyperref 应靠后）；复制粘贴带来的不可见字符与智能引号；% 注释误删正文百分号。
+
+## 编译验证闭环（题面：编译得通/复现得了）
+静态检查（latex_static_check.py）只做编译前定位；终版必须用 build_latex.py 真实编译：探测 xelatex/pdflatex/lualatex/tectonic（中文/ctex 优先 xelatex），-interaction=nonstopmode -halt-on-error -file-line-error 多遍运行，首遍后按需跑 bibtex（传统）/biber（biblatex），直到 log 不再要求 rerun 且未定义 ref/cite 清零。验证标准：退出码 0、log 无 "!" 错误、PDF 存在且页数>0（build_report.json 的 pdf.valid）。复现记录：引擎名与版本首行、每遍确切命令、bib 工具、宏包清单（导言区 \usepackage 列表）、模板类文件版本——全部进 build_report.json/result.json log，他人按此可重建。
+
+## 公式/表格/模板必填项（题面：改得对/完整性）
+公式：多行对齐用 align，编号与 \eqref 对应，符号上下标与正文叙述一致，单位用 \si/\unit 或正体，变量斜体、函数名/微分 d 正体，定理/证明环境编号连续。表格：列数与 & 个数一致，宽表用 tabularx/longtable 跨页而非 \resizebox 缩放掩盖，三线表 booktabs，表注在上、图注在下（以模板为准），数值与底稿逐字核对。模板必填项逐项销账：标题/作者/单位/摘要/关键词/基金/致谢/声明等以模板与任务清单为准，缺项标待补不编造。改动点覆盖率：任务清单每项在改动表中有一行（已改/无需改/无法改+理由）。
+
+## 异常处置表（题面：可靠体验·异常处理）
+| 异常 | 识别 | 处置 | 记录 |
+|---|---|---|---|
+| 缺宏包 | log "File `x.sty' not found" | 找等价宏包替代并说明差异，或标注所需宏包待装 | build_report missing 列表+uncertainties |
+| 缺字体 | fontspec Error / Font not loadable | 换可用字体并声明，或标注字体名待补 | uncertainties 写明替换 |
+| 报错级联 | log 多处 "!" | 只修第一处，复编译再看下一处 | log 记录每轮首错与修复 |
+| 模板类文件缺失 | .cls not found | 不臆造类文件；用最接近标准类编译验证内容并声明版式未验 | status=partial 说明 |
+| 无 TeX 引擎 | build_latex 返回 engine_unavailable | 交源码+静态报告+build_report，声明未编译验证 | 不伪造 PDF/页数 |
+| 权限/路径问题 | 图片路径、空格中文文件名 | 改相对路径、文件名去空格中文并同步引用 | 改动表记录 |
+| 参考文献不收敛 | 多遍后仍 undefined citation | 查 .bib 键名/bibtex 报错（.blg），不编造条目 | 未解决项逐条列出 |
+
+## 复核入口（题面：可核验性）
+他人复核路径：改动表逐项对照文件:行与底稿→latex_check_report.json 查分级清零→build_report.json 查引擎/命令/轮次/PDF 页数→主文件 .log 查无 "!" 与未定义引用→按记录命令在 /app/work 副本重跑 build_latex.py 应得到同页数 PDF。result.json evidence 含两脚本输出摘要与每个关键改动的原文锚定。

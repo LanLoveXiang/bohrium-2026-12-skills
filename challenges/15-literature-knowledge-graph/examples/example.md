@@ -18,3 +18,5 @@ python3 scripts/kg_validate.py examples/input.json -o report.json --md graph_rep
 - `direction_error` 检出 treats 的 subject 类型 Disease 不在 domain [Drug]、object 类型 Drug 不在 range [Disease]；同条边证据句「Patients received treatment.」找不到实体提及，另标 `evidence_weak`——方向与证据双重可疑，应回原文裁决而非简单翻转。
 - 孤立节点报告含 marker-w，提示查抽取遗漏，不自动删除。
 - 统计给出节点/边数、类型与谓语分布、连通分量与密度，并注明不外推为领域结论。
+
+> 双篇平台案例另按 SKILL.md 平台协议：graph.json（sources/entities/relations/merge_decisions/queries）跑 `python3 /skills/weekly-skill/scripts/kg_query.py /app/work/graph.json --out-dir /app/output`，定位用 source_id+paragraph_id+短引，不用页码。本示例仅演示 kg_validate 的方向/重复/孤立复核，实体文献均为虚构。

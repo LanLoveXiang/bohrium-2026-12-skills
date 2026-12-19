@@ -123,3 +123,5 @@ python3 scripts/param_optimizer.py --self-test
 输入三因素三水平与L9九次运行结果，运行param_optimizer.py做极差分析，得到因素排序与最优组合候选，并提示验证运行。
 - 输出为结构化 JSON 或 Markdown 文本，可直接进入 SKILL.md 定义的后续步骤。
 - 自检命令应输出 OK 且退出码为 0。
+
+> 平台有界优化案例另按 SKILL.md 平台协议：三候选方案整理成 plan_spec.json 后跑 `python3 /skills/weekly-skill/scripts/plan_evaluator.py /app/work/plan_spec.json --out-dir /app/output` 做有限域/硬约束/成本/预订算术与 Pareto。本示例仅演示 param_optimizer 的极差分析，数据为虚构。

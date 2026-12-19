@@ -8,3 +8,5 @@
 
 ## 好效果
 好效果：用更少运行找到关键因素与较优组合，且最优结论经验证运行背书。相比逐个试参数的蛮力搜索，本包系统化覆盖参数空间并量化每个因素的贡献。
+
+本轮迭代（第七批）：对照题面输入修订纠正错位——旧版只有通用正交/极差，未评每例 3 个带版本候选方案、无有限域/价格预订合同算术与硬阈值判定；新版 SKILL.md 开头加平台执行协议（逐字抄录合同与来源、result.json 骨架、结构化交付表、脚本实跑、推荐落可行域、风险确认项、必交验证，并限定规划数字非报价/非安全批准/非实测响应），新增 scripts/plan_evaluator.py（有限域成员、安全阈值、耦合约束、逐项成本缺价记 unknown、容量/预订/预算/硬阈值、feasible/infeasible/feasibility_unknown 分级、有限域枚举、最近可行修复、Pareto，纯标准库），rules.md 增有界优化专属规则与判定分级表。真实验证：plan_evaluator.py --self-test 与 param_optimizer.py --self-test 均通过；另在 /tmp 自造三候选合成 spec 实跑 CLI，A/B feasible、C 因域外值 infeasible，比较表三文件落盘。未做平台正式案例运行，不声称分数。

@@ -1,0 +1,10 @@
+[
+  {
+    "id": "P001",
+    "zh": "回滞环",
+    "en": "hysteresis loop",
+    "reason": "access_failed",
+    "reason_detail": "目标文献全文未取得（合成示例），仅有题名信息；下一步：取得全文后核对分类表述再收录",
+    "evidence_ids": []
+  }
+]

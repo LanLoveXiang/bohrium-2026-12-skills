@@ -1,0 +1,11 @@
+{
+  "case_id": "DEMO",
+  "input": "合成示例输入",
+  "tools": [
+    "terminology_package_check.py"
+  ],
+  "unfinished": [
+    "P001 待补证"
+  ],
+  "note": "本目录为自造合成示例，文献与引文均为虚构占位，仅演示七件套结构与关联。"
+}
