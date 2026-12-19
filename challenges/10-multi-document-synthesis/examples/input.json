@@ -1,0 +1,51 @@
+{
+  "documents": [
+    {
+      "id": "D1",
+      "title": "自造文献甲",
+      "year": 2023
+    },
+    {
+      "id": "D2",
+      "title": "自造文献乙",
+      "year": 2024
+    },
+    {
+      "id": "D3",
+      "title": "自造文献丙",
+      "year": 2024
+    }
+  ],
+  "numeric_tolerance": 0.05,
+  "claims": [
+    {
+      "claim_id": "C1",
+      "topic": "产率",
+      "statement": "退火使产率超过 85%",
+      "positions": [
+        {
+          "doc_id": "D1",
+          "stance": "support",
+          "value": 87.5,
+          "unit": "%",
+          "locator": "p.3",
+          "quote": "yield reached 87.5%",
+          "conditions": "450 °C, 2 h"
+        },
+        {
+          "doc_id": "D2",
+          "stance": "oppose",
+          "value": 61.0,
+          "unit": "%",
+          "locator": "Table 2",
+          "quote": "yield was 61%",
+          "conditions": "300 °C, 2 h"
+        },
+        {
+          "doc_id": "D3",
+          "stance": "not_addressed"
+        }
+      ]
+    }
+  ]
+}

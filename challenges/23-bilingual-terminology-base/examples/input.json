@@ -1,0 +1,44 @@
+{
+  "terms": [
+    {
+      "zh": "机器学习",
+      "en": "machine learning",
+      "abbr": "ML",
+      "domain": "AI",
+      "source": "教材A",
+      "status": "approved"
+    },
+    {
+      "zh": "机器学习",
+      "en": "Machine Learning",
+      "abbr": "ML",
+      "domain": "AI",
+      "source": "教材A"
+    },
+    {
+      "zh": "机器学习",
+      "en": "machinery learning",
+      "domain": "AI",
+      "source": ""
+    },
+    {
+      "zh": "深度学习",
+      "en": "deep learning",
+      "abbr": "DL",
+      "domain": "AI",
+      "source": "教材A",
+      "status": "approved"
+    },
+    {
+      "zh": "神经网络",
+      "en": "deep learning",
+      "domain": "AI",
+      "source": "教材B"
+    }
+  ],
+  "corpus_terms": [
+    "机器学习",
+    "深度学习",
+    "强化学习"
+  ]
+}

@@ -1,0 +1,1 @@
+{"counts_only":true,"error_bar":"auto","groups":[{"name":"Control","values":[12,15,11,14,13]},{"name":"Low dose","values":[18,21,17,20]},{"name":"High dose","values":[26,24,31,25,27,24]}],"measure":"positive cells per field","purpose":"inferential","unit":"cells"}

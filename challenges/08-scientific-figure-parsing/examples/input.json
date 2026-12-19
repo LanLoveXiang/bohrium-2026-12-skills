@@ -1,0 +1,50 @@
+{
+  "figure_id": "Fig. 2",
+  "type": "line",
+  "caption": "自造示例图注：误差线为 SD，n=3",
+  "axes": {
+    "x": {
+      "label": "Time",
+      "unit": "h",
+      "scale": "linear",
+      "min": 0,
+      "max": 10
+    },
+    "y": {
+      "label": "Yield",
+      "unit": "%",
+      "scale": "linear",
+      "min": 0,
+      "max": 100
+    }
+  },
+  "legend": [
+    "A",
+    "B"
+  ],
+  "error_bars": {
+    "present": true,
+    "meaning": "SD",
+    "n": 3
+  },
+  "series": [
+    {
+      "name": "A",
+      "points": [
+        {
+          "x": 2,
+          "y": 50,
+          "y_err": 3,
+          "reading_uncertainty": 4,
+          "method": "pixel_estimate"
+        },
+        {
+          "x": 4,
+          "y": 72,
+          "y_err": 2,
+          "method": "axis_interpolation"
+        }
+      ]
+    }
+  ]
+}

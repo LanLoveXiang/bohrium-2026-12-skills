@@ -1,0 +1,56 @@
+# 论文转学术PPT 示例
+
+> 自造示例，非正式案例：以下输入与数据均为演示而虚构，不代表真实论文、实验或课题组。
+
+## 输入
+见 examples/input.json，核心内容如下：
+```json
+{
+  "paper_title": "示例论文：低温处理对催化剂活性的影响",
+  "talk_minutes": 12,
+  "audience": "同行组会",
+  "sections": [
+    {
+      "heading": "引言",
+      "text": "现有催化剂在低温下活性不足，限制工业应用。本工作提出表面改性策略。",
+      "figures": []
+    },
+    {
+      "heading": "方法",
+      "text": "采用浸渍法制备样品，反应温度80至200摄氏度，每组重复3次。",
+      "figures": [
+        "图1 制备流程"
+      ]
+    },
+    {
+      "heading": "结果",
+      "text": "改性后转化率由41%提高到64%（n=3），200小时稳定性测试衰减小于5%。",
+      "figures": [
+        "图2 转化率曲线",
+        "表1 动力学参数"
+      ]
+    },
+    {
+      "heading": "讨论",
+      "text": "活性提升可能源于表面酸性位点增加，但高温水热稳定性尚未验证。",
+      "figures": []
+    },
+    {
+      "heading": "结论",
+      "text": "表面改性显著提高低温活性，后续需验证水热稳定性。",
+      "figures": []
+    }
+  ]
+}
+```
+
+## 调用
+```bash
+python3 scripts/outline_builder.py examples/input.json
+python3 scripts/outline_builder.py --self-test
+```
+
+## 输出要点
+输入一份五章节的示例论文结构与12分钟组会约束，运行outline_builder.py得到逐页大纲：每页含主张句草稿、证据图号、来源章节与分钟数，并报告总时长偏差与无证据页。人工再把标题改写成结论句、核对数值后生成HTML幻灯文本。
+- 输出为结构化 JSON 或 Markdown 文本，可直接进入 SKILL.md 定义的后续步骤。
+- 自检命令应输出 OK 且退出码为 0。

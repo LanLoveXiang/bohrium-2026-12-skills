@@ -1,0 +1,60 @@
+{
+  "title": "自造示例论文",
+  "authors": [
+    "甲",
+    "乙"
+  ],
+  "abstract": "摘要文本",
+  "sections": [
+    {
+      "level": 1,
+      "heading": "引言",
+      "page": 1,
+      "text": "正文……"
+    },
+    {
+      "level": 3,
+      "heading": "实验设置",
+      "page": 2,
+      "text": "正文……"
+    }
+  ],
+  "tables": [
+    {
+      "id": "Table 1",
+      "caption": "产率汇总",
+      "page": 2,
+      "columns": [
+        "条件",
+        "产率"
+      ],
+      "rows": [
+        [
+          "A",
+          "87.5%"
+        ],
+        [
+          "B"
+        ]
+      ]
+    }
+  ],
+  "figures": [
+    {
+      "id": "Fig. 1",
+      "caption": "",
+      "page": 3
+    }
+  ],
+  "references": [
+    {
+      "id": "1",
+      "raw": "甲等, 2020",
+      "year": 2020
+    }
+  ],
+  "citations_in_text": [
+    "1",
+    "2"
+  ]
+}

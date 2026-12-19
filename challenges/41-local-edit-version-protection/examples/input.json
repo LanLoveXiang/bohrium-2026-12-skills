@@ -1,0 +1,1 @@
+{"after_fig1_svg_lines":["<svg>","<text>new label</text>","</svg>"],"allowed_files":["fig1.svg"],"allowed_ranges":{"fig1.svg":"2-2"},"before_fig1_svg_lines":["<svg>","<text>old label</text>","</svg>"],"protected_files":["fig1.svg","fig2.svg","data.csv"],"scenario":"只改 fig1.svg 第2行标签文字，其余文件与区域原样"}

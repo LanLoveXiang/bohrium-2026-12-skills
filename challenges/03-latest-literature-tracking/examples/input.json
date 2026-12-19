@@ -1,0 +1,45 @@
+{
+  "run_date": "2026-12-19",
+  "since": "2026-12-01",
+  "topic": {
+    "keywords": [
+      {
+        "term": "battery",
+        "weight": 2
+      },
+      {
+        "term": "lithium",
+        "weight": 1
+      }
+    ],
+    "threshold": 3
+  },
+  "baseline": [
+    {
+      "id": "B1",
+      "doi": "10.1/a",
+      "title": "Battery study",
+      "year": 2026
+    },
+    {
+      "id": "B3",
+      "doi": "10.1/c",
+      "title": "Gone paper"
+    }
+  ],
+  "incoming": [
+    {
+      "id": "N1",
+      "doi": "10.1/a",
+      "title": "Battery study",
+      "year": 2026
+    },
+    {
+      "id": "N3",
+      "doi": "10.1/d",
+      "title": "Lithium battery advances",
+      "abstract": "new lithium results",
+      "published_date": "2026-12-10"
+    }
+  ]
+}

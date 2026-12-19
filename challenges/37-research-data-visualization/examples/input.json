@@ -1,0 +1,27 @@
+{
+  "question": {
+    "x_type": "categorical",
+    "y_type": "continuous",
+    "groups": 2,
+    "n_points": 10,
+    "show_uncertainty": true
+  },
+  "chart": {
+    "type": "bar",
+    "title": "两组评分比较",
+    "x_label": "分组",
+    "y_label": "评分均值",
+    "categories": [
+      "A (n=5)",
+      "B (n=5)"
+    ],
+    "values": [
+      80.4,
+      88.0
+    ],
+    "errors": [
+      1.4,
+      1.9
+    ]
+  }
+}

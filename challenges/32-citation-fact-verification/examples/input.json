@@ -1,0 +1,39 @@
+{
+  "claims": [
+    {
+      "id": "C1",
+      "text": "该干预导致症状改善 (Li, 2021)。",
+      "citation_keys": [
+        "li2021"
+      ],
+      "strength": "causal"
+    },
+    {
+      "id": "C2",
+      "text": "该药治愈了疾病。",
+      "citation_keys": [
+        "wang2020"
+      ],
+      "strength": "efficacy"
+    }
+  ],
+  "references": [
+    {
+      "key": "li2021",
+      "authors": "Li A",
+      "year": 2021,
+      "title": "RCT of X",
+      "venue": "J Test",
+      "doi": "10.1000/xyz123",
+      "evidence_level": "rct"
+    },
+    {
+      "key": "wang2020",
+      "authors": "Wang B",
+      "year": 2020,
+      "title": "Case report",
+      "venue": "J Case",
+      "evidence_level": "case_series"
+    }
+  ]
+}

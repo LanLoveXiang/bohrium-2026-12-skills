@@ -1,0 +1,44 @@
+{
+  "formulas": [
+    {
+      "id": "Eq. (1)",
+      "latex": "E = m c^2",
+      "locator": "p.4",
+      "defined_symbols": [
+        {
+          "symbol": "E",
+          "definition": "能量",
+          "unit": "J",
+          "dimension": "ML^2T^-2"
+        },
+        {
+          "symbol": "c",
+          "definition": "光速",
+          "unit": "m/s",
+          "dimension": "LT^-1"
+        }
+      ]
+    },
+    {
+      "id": "Eq. (2)",
+      "latex": "k = A \\exp(-E_a / (R T))",
+      "locator": "p.5",
+      "defined_symbols": [
+        {
+          "symbol": "k",
+          "definition": "速率常数",
+          "unit": "1/s",
+          "dimension": "T^-1"
+        }
+      ]
+    }
+  ],
+  "symbol_table": [
+    {
+      "symbol": "m",
+      "definition": "质量",
+      "unit": "kg",
+      "dimension": "M"
+    }
+  ]
+}

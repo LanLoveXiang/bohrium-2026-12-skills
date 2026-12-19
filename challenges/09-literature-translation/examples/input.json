@@ -1,0 +1,27 @@
+{
+  "source_lang": "en",
+  "target_lang": "zh",
+  "glossary": [
+    {
+      "source_term": "annealing",
+      "approved": [
+        "退火"
+      ],
+      "variants": [
+        "热处理"
+      ]
+    }
+  ],
+  "segments": [
+    {
+      "id": "S1",
+      "source": "After annealing at 450 °C for 2 h, the yield rose to 87.5% [12].",
+      "target": "在 450 °C 热处理 2 h 后，产率升至 87.5%。"
+    },
+    {
+      "id": "S2",
+      "source": "Annealing also widened $E_g$ to 1.42 eV.",
+      "target": "退火还使带隙拓宽至 1.42 eV。"
+    }
+  ]
+}

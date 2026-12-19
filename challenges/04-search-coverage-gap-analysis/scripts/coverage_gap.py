@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""Search coverage & gap analysis against an INDEPENDENT reference set.
+
+Core invariant: coverage = matched_reference / total_reference, where the
+reference set comes from OUTSIDE the search being evaluated (gold-standard
+bibliography, prior systematic review, expert list, citation chasing).
+The retrieved set must NEVER define the denominator -- that yields a
+tautological 100%. If the input declares the reference set was derived from
+the search results, the tool refuses to call the number "coverage" and
+reports it as invalid with status flags.
+
+Input JSON:
+{"reference_set":{"provenance":"...","independent":true,
+                  "records":[{"id":"G1","doi":"...","title":"...","year":2020,
+                              "indexed_in_searched_sources":true,
+                              "query_terms_present":false,"synonym_present":true,
+                              "excluded_by_limits":"language",
+                              "was_retrieved_but_screened_out":false,
+                              "evidence":"where this was checked"}]},
+ "retrieved":[{"id":"S1","doi":"...","title":"...","source":"PubMed"}],
+ "supplementary_retrieved":[... optional, after gap-filling searches ...],
+ "query_terms":["..."]}
+Matching: normalized DOI first, then exact normalized title, then fuzzy
+title >=0.95 (flagged as fuzzy match, listed separately for verification).
+Miss attribution taxonomy (deterministic priority, evidence required,
+otherwise unknown_insufficient_evidence -- never guessed):
+  screening_error > filter_excluded > not_indexed > terminology_mismatch
+  > syntax_or_field_error > unknown_insufficient_evidence
+Usage: coverage_gap.py input.json [output.json] | --self-test
+"""
+import json, re, sys, unicodedata
+from difflib import SequenceMatcher
+
+def norm_doi(doi):
+    if not doi: return None
+    d = re.sub(r"^(https?://(dx\.)?doi\.org/|doi:\s*)", "", str(doi).strip().lower())
+    return d.rstrip(" .;,)") or None
+
+def norm_title(t):
+    t = unicodedata.normalize("NFKC", str(t or "")).lower()
+    return re.sub(r"\s+", " ", re.sub(r"[^\w\u4e00-\u9fff]+", " ", t)).strip()
+
+def match_ref(ref, retrieved):
+    """Return (matched_record, basis) or (None, None)."""
+    rd, rt = norm_doi(ref.get("doi")), norm_title(ref.get("title"))
+    for r in retrieved:
+        if rd and norm_doi(r.get("doi")) == rd:
+            return r, "doi"
+    for r in retrieved:
+        if rt and norm_title(r.get("title")) == rt:
+            if rd and norm_doi(r.get("doi")) and norm_doi(r.get("doi")) != rd:
+                continue  # same title, different DOI: not the same item
+            return r, "exact_title"
+    best, best_ratio = None, 0.0
+    for r in retrieved:
+        if rt and norm_title(r.get("title")):
+            ratio = SequenceMatcher(None, rt, norm_title(r.get("title"))).ratio()
+            if ratio > best_ratio:
+                best, best_ratio = r, ratio
+    if best is not None and best_ratio >= 0.95:
+        return best, f"fuzzy_title_{best_ratio:.3f}"
+    return None, None
+
+def attribute_miss(ref, query_terms):
+    """Classify one missed reference item. Evidence-gated: without the
+    diagnostic fields the answer is unknown, not a plausible story."""
+    ev = ref.get("evidence")
+    def out(code, why):
+        return {"reason_code": code, "explanation": why,
+                "evidence": ev, "evidence_missing": not bool(ev)}
+    if ref.get("was_retrieved_but_screened_out"):
+        return out("screening_error", "曾被检出但在筛选阶段被误排，须复核筛选台账并恢复")
+    if ref.get("excluded_by_limits"):
+        return out("filter_excluded",
+                   f"被限定条件排除（{ref['excluded_by_limits']}）：年份/语言/文献类型/全文限定须逐项复核是否合理")
+    if ref.get("indexed_in_searched_sources") is False:
+        return out("not_indexed", "未被所检数据库收录，属数据库覆盖缺口，须补检其他来源而非改检索式")
+    if ref.get("query_terms_present") is False and ref.get("synonym_present"):
+        return out("terminology_mismatch",
+                   "题名/摘要未用检索词而用了同义词/旧称/缩写，须把该同义词补入检索式并复检")
+    if ref.get("query_terms_present") is False:
+        return out("terminology_mismatch",
+                   "题名/摘要不含任一检索词，须检查同义词、主题词与自由词组合")
+    if ref.get("indexed_in_searched_sources") and ref.get("query_terms_present"):
+        return out("syntax_or_field_error",
+                   "已被收录且含检索词却未检出，疑似检索式语法/字段限定/布尔逻辑错误，须逐子句排查")
+    return out("unknown_insufficient_evidence",
+               "缺少诊断字段（是否被收录/是否含检索词/是否被限定排除），无法归因，须先补查再下结论")
+
+def coverage(ref_records, retrieved):
+    matched, missed, fuzzy = [], [], []
+    for ref in ref_records:
+        rec, basis = match_ref(ref, retrieved)
+        if rec is None:
+            missed.append(ref)
+        else:
+            entry = {"reference_id": ref.get("id"), "retrieved_id": rec.get("id"),
+                     "source": rec.get("source"), "match_basis": basis}
+            matched.append(entry)
+            if basis.startswith("fuzzy"):
+                fuzzy.append(entry)
+    total = len(ref_records)
+    return {"reference_total": total, "matched": len(matched), "missed": len(missed),
+            "coverage": round(len(matched) / total, 4) if total else None,
+            "matched_detail": matched, "fuzzy_matches_needing_verification": fuzzy,
+            "_missed_records": missed}
+
+def analyze(data):
+    ref_block = data.get("reference_set", {})
+    ref_records = ref_block.get("records", [])
+    retrieved = data.get("retrieved", [])
+    warnings = []
+    # deduplicate reference set itself; duplicates would inflate denominator
+    seen, deduped_refs, ref_dups = set(), [], []
+    for r in ref_records:
+        key = norm_doi(r.get("doi")) or norm_title(r.get("title"))
+        if key and key in seen:
+            ref_dups.append(r.get("id")); continue
+        seen.add(key); deduped_refs.append(r)
+    if ref_dups:
+        warnings.append(f"参考集内部重复 {ref_dups}，已去重后计算分母，原始条数 {len(ref_records)}")
+    independent = ref_block.get("independent")
+    if independent is not True:
+        warnings.append("参考集独立性未确认（independent 非 true）：若参考集来自本次检索结果本身，"
+                        "覆盖率是同义反复、恒为虚高，不得作为覆盖率报告")
+    if not ref_block.get("provenance"):
+        warnings.append("参考集未注明来源（provenance 缺失），覆盖率的分母不可审计")
+    base = coverage(deduped_refs, retrieved)
+    missed_records = base.pop("_missed_records")
+    query_terms = data.get("query_terms", [])
+    attribution = []
+    for ref in missed_records:
+        a = attribute_miss(ref, query_terms)
+        attribution.append({"reference_id": ref.get("id"), "doi": ref.get("doi"),
+                            "title": ref.get("title"), **a})
+    by_reason = {}
+    for a in attribution:
+        by_reason[a["reason_code"]] = by_reason.get(a["reason_code"], 0) + 1
+    sources = sorted({r.get("source") for r in retrieved if r.get("source")})
+    per_source = {}
+    for s in sources:
+        c = coverage(deduped_refs, [r for r in retrieved if r.get("source") == s])
+        c.pop("_missed_records")
+        per_source[s] = {"matched": c["matched"], "coverage": c["coverage"]}
+    result = {"reference_provenance": ref_block.get("provenance"),
+              "reference_independent": independent,
+              "denominator_definition": "独立参考集去重后条数；严禁以检出集定义分母",
+              "retrieved_total": len(retrieved),
+              "coverage_before_supplementary": base,
+              "per_source_coverage": per_source,
+              "miss_attribution": attribution,
+              "misses_by_reason": by_reason,
+              "warnings": warnings}
+    supp = data.get("supplementary_retrieved")
+    if supp is not None:
+        after = coverage(deduped_refs, retrieved + supp)
+        still = after.pop("_missed_records")
+        result["coverage_after_supplementary"] = after
+        result["coverage_delta"] = (round(after["coverage"] - base["coverage"], 4)
+                                    if after["coverage"] is not None and base["coverage"] is not None else None)
+        result["still_missed_ids"] = [r.get("id") for r in still]
+        result["supplementary_note"] = ("补检后覆盖率仍以同一参考集为分母复算；"
+                                        "补检新增但不在参考集内的文献单列，不进分子")
+        ref_keys = {norm_doi(r.get("doi")) or norm_title(r.get("title")) for r in deduped_refs}
+        result["supplementary_outside_reference"] = [
+            r.get("id") for r in supp
+            if (norm_doi(r.get("doi")) or norm_title(r.get("title"))) not in ref_keys]
+    return result
+
+def self_test():
+    data = {"reference_set": {"provenance": "prior systematic review bibliography",
+                              "independent": True, "records": [
+        {"id": "G1", "doi": "10.1/a", "title": "Alpha study"},
+        {"id": "G2", "doi": "10.1/b", "title": "Beta study",
+         "indexed_in_searched_sources": False, "evidence": "checked source list 2026-12-01"},
+        {"id": "G3", "doi": "10.1/c", "title": "Gamma study",
+         "query_terms_present": False, "synonym_present": True, "evidence": "abstract uses old term"},
+        {"id": "G4", "doi": "10.1/d", "title": "Delta study", "excluded_by_limits": "language=EN only"},
+        {"id": "G5", "doi": "10.1/e", "title": "Epsilon study"},
+        {"id": "G1dup", "doi": "https://doi.org/10.1/A", "title": "Alpha study"}]},
+        "retrieved": [{"id": "S1", "doi": "10.1/a", "title": "Alpha study", "source": "PubMed"},
+                      {"id": "S2", "doi": "10.1/z", "title": "Irrelevant", "source": "PubMed"}],
+        "supplementary_retrieved": [{"id": "S3", "doi": "10.1/c", "title": "Gamma study", "source": "Embase"},
+                                    {"id": "S4", "doi": "10.1/new", "title": "Brand new", "source": "Embase"}],
+        "query_terms": ["gamma"]}
+    out = analyze(data)
+    b = out["coverage_before_supplementary"]
+    assert b["reference_total"] == 5 and b["matched"] == 1 and b["coverage"] == 0.2, b
+    reasons = {a["reference_id"]: a["reason_code"] for a in out["miss_attribution"]}
+    assert reasons == {"G2": "not_indexed", "G3": "terminology_mismatch",
+                       "G4": "filter_excluded", "G5": "unknown_insufficient_evidence"}, reasons
+    a = out["coverage_after_supplementary"]
+    assert a["matched"] == 2 and a["coverage"] == 0.4 and out["coverage_delta"] == 0.2
+    assert out["still_missed_ids"] == ["G2", "G4", "G5"]
+    assert out["supplementary_outside_reference"] == ["S4"]
+    assert out["per_source_coverage"]["PubMed"]["coverage"] == 0.2
+    # non-independent reference set must warn, not silently pass
+    bad = analyze({"reference_set": {"independent": False, "records": [{"id": "X", "doi": "10.1/a"}]},
+                   "retrieved": [{"id": "S1", "doi": "10.1/a"}]})
+    assert any("同义反复" in w for w in bad["warnings"])
+    print("OK coverage_gap self-test passed")
+
+if __name__ == "__main__":
+    if "--self-test" in sys.argv:
+        self_test()
+    elif len(sys.argv) >= 2:
+        with open(sys.argv[1], encoding="utf-8") as f:
+            out = analyze(json.load(f))
+        text = json.dumps(out, ensure_ascii=False, indent=2)
+        if len(sys.argv) >= 3:
+            with open(sys.argv[2], "w", encoding="utf-8") as f:
+                f.write(text + "\n")
+        else:
+            print(text)
+    else:
+        print(__doc__); sys.exit(2)

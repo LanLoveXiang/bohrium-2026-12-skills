@@ -1,0 +1,17 @@
+{
+  "csv_text": "分组,分数,备注\nA,80,x\nA,82,x\nA,79,x\nA,81,x\nA,NA,x\nB,88,x\nB,90,x\nB,87,x\nB,999,x\nB,89,x\nB,86,x\n",
+  "config": {
+    "group_column": "group",
+    "value_column": "score",
+    "field_aliases": {
+      "group": [
+        "分组"
+      ],
+      "score": [
+        "分数"
+      ]
+    },
+    "decimals": 2,
+    "report_template": "{{group_a}}组 n={{n_a}},均值 {{mean_a}};{{group_b}}组 n={{n_b}},均值 {{mean_b}};差值 {{mean_diff}},p={{p_value}}。"
+  }
+}

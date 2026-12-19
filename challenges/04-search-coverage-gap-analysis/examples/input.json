@@ -1,0 +1,47 @@
+{
+  "reference_set": {
+    "provenance": "既往系统综述纳入文献清单",
+    "independent": true,
+    "records": [
+      {
+        "id": "G1",
+        "doi": "10.1/a",
+        "title": "Alpha study"
+      },
+      {
+        "id": "G2",
+        "doi": "10.1/b",
+        "title": "Beta study",
+        "indexed_in_searched_sources": false,
+        "evidence": "核对所检数据库收录范围"
+      },
+      {
+        "id": "G3",
+        "doi": "10.1/c",
+        "title": "Gamma study",
+        "query_terms_present": false,
+        "synonym_present": true,
+        "evidence": "摘要使用旧称"
+      }
+    ]
+  },
+  "retrieved": [
+    {
+      "id": "S1",
+      "doi": "10.1/a",
+      "title": "Alpha study",
+      "source": "PubMed"
+    }
+  ],
+  "supplementary_retrieved": [
+    {
+      "id": "S3",
+      "doi": "10.1/c",
+      "title": "Gamma study",
+      "source": "Embase"
+    }
+  ],
+  "query_terms": [
+    "gamma"
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "records": [
+    {
+      "id": "P1",
+      "source": "PubMed",
+      "doi": "10.1000/ABC",
+      "title": "Deep Learning for X-Ray!",
+      "authors": [
+        "Smith J"
+      ],
+      "year": 2024
+    },
+    {
+      "id": "W1",
+      "source": "WoS",
+      "doi": "https://doi.org/10.1000/abc",
+      "title": "Deep learning for x ray",
+      "year": 2024
+    },
+    {
+      "id": "E2",
+      "source": "Embase",
+      "title": "Unique Embase Paper",
+      "year": 2022
+    }
+  ]
+}

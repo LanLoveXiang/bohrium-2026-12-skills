@@ -1,0 +1,51 @@
+{
+  "threshold": 0.5,
+  "criteria": {
+    "include": [
+      {
+        "id": "I1",
+        "label": "成人",
+        "keywords": [
+          "adults"
+        ],
+        "weight": 2,
+        "required": true
+      },
+      {
+        "id": "I2",
+        "label": "随机对照",
+        "keywords": [
+          "randomized"
+        ],
+        "weight": 1
+      }
+    ],
+    "exclude": [
+      {
+        "id": "E1",
+        "label": "动物实验",
+        "keywords": [
+          "mice"
+        ]
+      }
+    ]
+  },
+  "records": [
+    {
+      "id": "A",
+      "title": "Trial in adults",
+      "abstract": "randomized study",
+      "year": 2024
+    },
+    {
+      "id": "B",
+      "title": "Study in mice",
+      "abstract": "adults mentioned",
+      "year": 2025
+    },
+    {
+      "id": "E",
+      "year": 2022
+    }
+  ]
+}

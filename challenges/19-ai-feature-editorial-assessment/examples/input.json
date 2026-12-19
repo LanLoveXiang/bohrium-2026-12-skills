@@ -1,0 +1,22 @@
+{
+  "features_observed": [
+    "套话密度高",
+    "三段式排比多"
+  ],
+  "items": [
+    {
+      "dimension": "language_quality",
+      "evidence": "综上所述出现6次",
+      "locator": "全文",
+      "severity": 2,
+      "verified": true
+    },
+    {
+      "dimension": "fabricated_citation",
+      "evidence": "参考文献[7]的DOI在数据库无记录，待作者提供出处",
+      "locator": "参考文献[7]",
+      "severity": 3,
+      "verified": false
+    }
+  ]
+}

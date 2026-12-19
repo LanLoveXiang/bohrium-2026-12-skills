@@ -1,0 +1,9 @@
+{
+  "csv_text": "id,score,group\n1, 80 ,A\n2,NA,A\n3,82,B\n4,999,B\n5,79,A\n6,81,B\n7,80,A\n8,83,B\n",
+  "rules": {
+    "numeric_columns": [
+      "id",
+      "score"
+    ]
+  }
+}

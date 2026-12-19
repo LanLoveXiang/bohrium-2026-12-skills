@@ -1,0 +1,16 @@
+{
+  "plan": "改性催化剂制备与活性测试",
+  "scores": {
+    "equipment": 4,
+    "reagents": 2,
+    "time": 3,
+    "personnel": 4,
+    "budget": 3,
+    "risk": 3
+  },
+  "evidence": {
+    "reagents": "改性剂需订购，货期未确认"
+  },
+  "deadline_weeks": 8,
+  "estimated_weeks": 7
+}

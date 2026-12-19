@@ -1,0 +1,1 @@
+{"pixel_uncertainty":1.5,"points_px":[[120,460],[220,410],[320,340],[420,260],[520,180],[620,120]],"x_axis":{"label":"Time (h)","p1_px":120,"p1_value":0,"p2_px":620,"p2_value":24,"scale":"linear"},"y_axis":{"label":"Fluorescence (a.u.)","p1_px":480,"p1_value":10,"p2_px":80,"p2_value":10000,"scale":"log10"}}

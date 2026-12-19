@@ -1,0 +1,28 @@
+{
+  "studies": [
+    {
+      "id": "ST1",
+      "design": "cohort",
+      "answers": {
+        "SEL1": {
+          "rating": "yes",
+          "locator": "p.3 Methods",
+          "quote": "consecutive patients enrolled"
+        },
+        "MEA1": {
+          "rating": "yes",
+          "locator": "Table 1",
+          "quote": "validated assay used"
+        },
+        "CON1": {
+          "rating": "no",
+          "locator": "Table 2",
+          "quote": "no adjustment performed"
+        },
+        "REP1": {
+          "rating": "yes"
+        }
+      }
+    }
+  ]
+}

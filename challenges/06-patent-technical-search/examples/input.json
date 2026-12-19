@@ -1,0 +1,29 @@
+{
+  "patents": [
+    {
+      "id": "P1",
+      "number": "CN 118123456 A",
+      "family_id": "F1",
+      "claims": [
+        {
+          "no": 1,
+          "text": "一种检测装置，包括：壳体；设置于所述壳体内的传感器；与所述控制器连接的报警器"
+        }
+      ]
+    },
+    {
+      "id": "P2",
+      "number": "CN118123456B",
+      "priority_numbers": [
+        "CN202310000001"
+      ]
+    },
+    {
+      "id": "P3",
+      "number": "US1234567B2",
+      "priority_numbers": [
+        "CN 202310000001"
+      ]
+    }
+  ]
+}

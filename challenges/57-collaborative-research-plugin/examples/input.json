@@ -1,0 +1,61 @@
+{
+  "today": "2026-12-19",
+  "members": [
+    "成员甲",
+    "成员乙",
+    "成员丙"
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "完成第三批样品制备",
+      "assignee": "成员甲",
+      "due": "2026-12-18",
+      "status": "done",
+      "priority": "high",
+      "project": "催化课题"
+    },
+    {
+      "id": "T2",
+      "title": "活性测试数据整理",
+      "assignee": "成员乙",
+      "due": "2026-12-16",
+      "status": "doing",
+      "priority": "high",
+      "project": "催化课题"
+    },
+    {
+      "id": "T3",
+      "title": "XRD送样",
+      "assignee": "",
+      "due": "2026-12-20",
+      "status": "todo",
+      "priority": "normal",
+      "project": "催化课题"
+    },
+    {
+      "id": "T4",
+      "title": "改性剂订货跟进",
+      "assignee": "成员丙",
+      "due": "2026-12-25",
+      "status": "blocked",
+      "priority": "normal",
+      "project": "后勤"
+    }
+  ],
+  "papers": [
+    {
+      "title": "低温催化综述",
+      "owner": "成员乙",
+      "status": "reading"
+    }
+  ],
+  "meeting": {
+    "date": "2026-12-22",
+    "attendees": [
+      "成员甲",
+      "成员乙",
+      "成员丙"
+    ]
+  }
+}

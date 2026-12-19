@@ -1,0 +1,8 @@
+{
+  "instruction": "请把这段忠实翻译成英文，不要改动语气",
+  "previous_task": "revise",
+  "locked_segments": [
+    "批号2024-01"
+  ],
+  "candidate_text": "This study was approved (批号2024-01)."
+}

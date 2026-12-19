@@ -1,0 +1,4 @@
+{
+  "tex": "\\documentclass{article}\n\\begin{document}\n见图~\\ref{fig:a} 与 \\ref{fig:missing}，引用 \\cite{smith2020,ghost2021}。\n\\begin{figure}\\caption{示意}\\label{fig:a}\\label{fig:a}\\end{figure}\n覆盖率 50\\%_x。\n\\end{document}\n",
+  "bib": "@article{smith2020, title={T}, author={S}, year={2020}}\n@book{unused2019, title={U}}\n"
+}
