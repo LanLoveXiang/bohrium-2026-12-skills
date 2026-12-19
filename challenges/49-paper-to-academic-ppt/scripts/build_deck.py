@@ -244,16 +244,33 @@ def verify_pptx(path, data):
         slides = sorted([x for x in z.namelist() if re.match(r"ppt/slides/slide\d+\.xml$", x)],
                         key=lambda x: int(re.search(r"(\d+)", x).group(1)))
         notes = [x for x in z.namelist() if re.match(r"ppt/notesSlides/notesSlide\d+\.xml$", x)]
-        titles_found = []
+        titles_found, bullets_found, footers_found, notes_found = [], [], [], []
         for i, s in enumerate(slides):
             root = ET.fromstring(z.read(s))
             texts = [t.text or "" for t in root.iter(f"{{{NS['a']}}}t")]
-            want = (pages[i].get("title_claim") or pages[i].get("title") or "") if i < len(pages) else ""
+            joined = "\n".join(texts)
+            pg = pages[i] if i < len(pages) else {}
+            want = pg.get("title_claim") or pg.get("title") or ""
             titles_found.append(bool(want) and any(want in t for t in texts))
+            bullets_found.append(all(str(b) in joined for b in (pg.get("bullets") or [])))
+            ev = pg.get("evidence") or pg.get("figure_ref") or ""
+            footers_found.append((not ev) or (str(ev) in joined))
+            note_name = f"ppt/notesSlides/notesSlide{i + 1}.xml"
+            if note_name in z.namelist():
+                nroot = ET.fromstring(z.read(note_name))
+                njoined = "\n".join(t.text or "" for t in nroot.iter(f"{{{NS['a']}}}t"))
+                notes_found.append((not pg.get("notes")) or (str(pg["notes"]) in njoined))
+            else:
+                notes_found.append(False)
     return {"zip_ok": bad is None, "file_bytes": os.path.getsize(path),
             "slide_count": len(slides), "notes_count": len(notes),
             "expected_slides": len(pages), "slide_count_match": len(slides) == len(pages),
-            "titles_present": titles_found, "all_titles_present": all(titles_found) if titles_found else False}
+            "titles_present": titles_found, "all_titles_present": all(titles_found) if titles_found else False,
+            "bullets_present": bullets_found, "all_bullets_present": all(bullets_found) if bullets_found else False,
+            "evidence_footers_present": footers_found,
+            "all_evidence_footers_present": all(footers_found) if footers_found else False,
+            "notes_text_present": notes_found,
+            "all_notes_text_present": all(notes_found) if notes_found else False}
 
 def render_preview(pptx_path, outdir):
     soffice = shutil.which("soffice") or shutil.which("libreoffice")
@@ -340,6 +357,8 @@ def validate_pages(data):
         if len(title) > 30: add(i, "title_over_30_chars", f"{len(title)}字，须先缩主张句而非缩字号")
         if title in seen_titles: add(i, "duplicate_title", f"与第{seen_titles[title]}页标题相同")
         seen_titles.setdefault(title, i)
+        if title.strip() in ("结果", "研究背景", "背景", "方法", "讨论", "结论", "引言", "局限"):
+            add(i, "generic_title", "标题须是含方向/数值的结论句，不是章节名")
         if len(bullets) > 6: add(i, "bullets_over_6", f"{len(bullets)}条，细节移备注/备份页")
         for b in bullets:
             if len(b) > 40: add(i, "bullet_over_40_chars", b[:50])
@@ -364,6 +383,22 @@ def validate_pages(data):
             add(i, "unverified_numbers", "页面数值未在 quote_or_value 原文片段中出现: " + ",".join(unverified[:8]))
         if pg.get("figure_ref") and pg.get("evidence") and str(pg["figure_ref"]) not in str(pg["evidence"]):
             add(i, "figure_ref_not_in_evidence", f"{pg['figure_ref']} vs {pg['evidence']}")
+        # 图号对应：标题/要点提到的图/表编号必须锚定在本页 evidence/figure_ref；
+        # pages.json 给了 known_figures（源论文图表清单）时，引用清单外编号即报错级警告。
+        anchor = f"{pg.get('evidence') or ''} {pg.get('figure_ref') or ''}".replace(" ", "")
+        mentioned = {m.replace(" ", "") for m in
+                     re.findall(r"[图表]\s*\d+|Fig\.?\s*\d+|Table\s*\d+", shown)}
+        unanchored = sorted(m for m in mentioned if m not in anchor)
+        if unanchored:
+            add(i, "figure_mentioned_not_anchored",
+                "页面提到但未锚定到本页证据的图/表编号: " + ",".join(unanchored))
+        known = data.get("known_figures")
+        if known:
+            known_set = {str(k).split()[0].replace(" ", "") for k in known}
+            unknown = sorted(m for m in mentioned if m not in known_set)
+            if unknown:
+                add(i, "unknown_figure_ref",
+                    "引用了源论文图表清单外的编号: " + ",".join(unknown))
     talk = data.get("talk_minutes")
     if talk and total_min and abs(total_min - float(talk)) / float(talk) > 0.10:
         add(0, "total_minutes_deviation_over_10pct", f"页分钟合计{round(total_min,2)} vs 目标{talk}")
@@ -372,6 +407,84 @@ def validate_pages(data):
     if target and main_n != int(target):
         add(0, "slide_count_target_mismatch", f"主页面{main_n} != 固定页数{target}（备份页另计）")
     return warns
+
+def verify_outputs(data, outdir):
+    """产物一致性硬校验：HTML 页数/标题、evidence_map 行与 pages.json 逐页对账。"""
+    pages = data.get("pages") or []
+    checks = {}
+    html_path = os.path.join(outdir, "slides.html")
+    if os.path.exists(html_path) and os.path.getsize(html_path) > 0:
+        doc = open(html_path, encoding="utf-8").read()
+        checks["html_slide_count"] = doc.count('<section class="slide">')
+        checks["html_slide_count_match"] = checks["html_slide_count"] == len(pages)
+        checks["html_all_titles_present"] = all(
+            html.escape(str(p.get("title_claim") or p.get("title") or "")) in doc for p in pages)
+    else:
+        checks.update(html_slide_count=0, html_slide_count_match=False,
+                      html_all_titles_present=False)
+    csv_path = os.path.join(outdir, "evidence_map.csv")
+    if os.path.exists(csv_path) and os.path.getsize(csv_path) > 0:
+        with open(csv_path, encoding="utf-8", newline="") as f:
+            rows = list(csv.DictReader(f))
+        checks["evidence_map_rows"] = len(rows)
+        checks["evidence_map_match"] = (
+            len(rows) == len(pages) and all(
+                int(r["page"]) == i + 1
+                and r["title_claim"] == str(p.get("title_claim") or p.get("title") or "")
+                and r["figure_ref"] == str(p.get("figure_ref") or "")
+                for i, (r, p) in enumerate(zip(rows, pages))))
+    else:
+        checks.update(evidence_map_rows=0, evidence_map_match=False)
+    checks["all_match"] = bool(checks["html_slide_count_match"]
+                               and checks["html_all_titles_present"]
+                               and checks["evidence_map_match"])
+    return checks
+
+def check_result(data, outdir, result_path):
+    """收尾门：result.json 字段齐全且与 manifest/PPTX/HTML/evidence_map 一致。
+    返回 errors 列表，空即通过。"""
+    errors = []
+    try:
+        result = json.load(open(result_path, encoding="utf-8"))
+    except Exception as e:
+        return [f"result.json 不可读: {e}"]
+    for field in ("case_id", "result", "evidence", "status", "uncertainties", "artifacts", "log"):
+        if field not in result:
+            errors.append(f"result.json 缺字段 {field}")
+    manifest_path = os.path.join(outdir, "deck_manifest.json")
+    if not os.path.exists(manifest_path):
+        return errors + ["deck_manifest.json 不存在，先运行 build_deck 生成"]
+    manifest = json.load(open(manifest_path, encoding="utf-8"))
+    pages = data.get("pages") or []
+    slide_count = manifest.get("verification", {}).get("slide_count")
+    if slide_count != len(pages):
+        errors.append(f"manifest slide_count={slide_count} != pages.json 页数 {len(pages)}")
+    if not manifest.get("output_consistency", {}).get("all_match"):
+        errors.append("manifest output_consistency 未通过（HTML/evidence_map 与 pages.json 不一致）")
+    res = result.get("result") or {}
+    for key in ("page_count", "slide_count"):
+        if key in res and res[key] != slide_count:
+            errors.append(f"result.{key}={res[key]} != 实际幻灯片数 {slide_count}")
+    if "evidence_coverage" in res and manifest.get("evidence_coverage") is not None:
+        if abs(float(res["evidence_coverage"]) - float(manifest["evidence_coverage"])) > 1e-9:
+            errors.append("result.evidence_coverage 与 manifest 不一致")
+    render_status = (manifest.get("render") or {}).get("render_status")
+    if "render_status" in res and render_status and res["render_status"] != render_status:
+        errors.append(f"result.render_status={res['render_status']} != manifest {render_status}")
+    artifacts = result.get("artifacts") or []
+    artifact_names = {os.path.basename(str(a)) for a in artifacts}
+    for name in ("presentation.pptx", "slides.html", "evidence_map.md",
+                 "evidence_map.csv", "deck_manifest.json", "result.json"):
+        if name not in artifact_names:
+            errors.append(f"result.artifacts 缺 {name}")
+        path = result_path if name == "result.json" else os.path.join(outdir, name)
+        if not (os.path.exists(path) and os.path.getsize(path) > 0):
+            errors.append(f"必交文件缺失或为空: {name}")
+    ver = manifest.get("verification", {})
+    if result.get("status") == "completed" and not (
+            ver.get("zip_ok") and ver.get("slide_count_match") and ver.get("all_titles_present")):
+        errors.append("PPTX 验证未全过（zip/页数/标题）时 status 不得为 completed")
+    return errors
 
 def build(data, outdir, template=None, render=False):
     os.makedirs(outdir, exist_ok=True)
@@ -395,6 +508,7 @@ def build(data, outdir, template=None, render=False):
                 "total_minutes": round(sum(float(r["minutes"] or 0) for r in rows
                                            if str(r["minutes"]).replace(".", "", 1).isdigit()), 2),
                 "warnings": validate_pages(data),
+                "output_consistency": verify_outputs(data, outdir),
                 "artifacts": ["presentation.pptx", "slides.html", "evidence_map.csv", "evidence_map.md"]}
     if render:
         manifest["render"] = render_preview(pptx_path, outdir)
@@ -419,7 +533,21 @@ def self_test():
         m = build(data, td, render=True)
         v = m["verification"]
         assert v["zip_ok"] and v["slide_count"] == 3 and v["notes_count"] == 3 and v["all_titles_present"], v
+        assert v["all_bullets_present"] and v["all_evidence_footers_present"] and v["all_notes_text_present"], v
         assert m["evidence_coverage"] == 1.0
+        assert m["output_consistency"]["all_match"], m["output_consistency"]
+        good_result = {"case_id": "self-test", "status": "completed",
+                       "result": {"page_count": 3, "evidence_coverage": 1.0,
+                                  "render_status": m.get("render", {}).get("render_status")},
+                       "evidence": [], "uncertainties": [], "log": [],
+                       "artifacts": ["presentation.pptx", "slides.html", "evidence_map.md",
+                                     "evidence_map.csv", "deck_manifest.json", "result.json"]}
+        rp = os.path.join(td, "result.json")
+        open(rp, "w", encoding="utf-8").write(json.dumps(good_result, ensure_ascii=False))
+        assert check_result(data, td, rp) == [], check_result(data, td, rp)
+        good_result["result"]["page_count"] = 99
+        open(rp, "w", encoding="utf-8").write(json.dumps(good_result, ensure_ascii=False))
+        assert check_result(data, td, rp), "page_count 不一致应被 check_result 检出"
         # 模板模式：用刚生成的 deck 当模板，验证母版/版式继承与换页
         m2 = build(data, os.path.join(td, "t2"), template=os.path.join(td, "presentation.pptx"))
         assert m2["verification"]["slide_count"] == 3 and m2["template"]["master_layout_theme_preserved"]
@@ -432,6 +560,11 @@ def self_test():
                 "slide_count_target_mismatch"} <= issues, issues
         assert not [w for w in validate_pages(data) if w["issue"] == "unverified_numbers"
                     and w["page"] == 2], validate_pages(data)
+        fig_bad = {"known_figures": ["图1", "图2"], "pages": [
+            {"title_claim": "结果", "bullets": ["见图9曲线"], "evidence": "图2",
+             "figure_ref": "图2", "source_locator": "p.4", "notes": "讲", "minutes": 1}]}
+        fig_issues = {w["issue"] for w in validate_pages(fig_bad)}
+        assert {"generic_title", "figure_mentioned_not_anchored", "unknown_figure_ref"} <= fig_issues, fig_issues
         print("OK build_deck self-test; render:", m.get("render", {}).get("render_status"),
               "preview_pages:", m.get("render", {}).get("preview_page_count"))
 
@@ -439,6 +572,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("input", nargs="?"); ap.add_argument("--outdir", default="/app/output")
     ap.add_argument("--template"); ap.add_argument("--render", action="store_true")
+    ap.add_argument("--check-result", help="只校验 result.json 与既有产物一致性，不重新生成")
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args()
     if a.self_test:
@@ -446,6 +580,11 @@ def main():
     if not a.input:
         ap.error("需要 pages.json 或 --self-test")
     data = json.load(open(a.input, encoding="utf-8"))
+    if a.check_result:
+        errors = check_result(data, a.outdir, a.check_result)
+        print(json.dumps({"check_result_ok": not errors, "errors": errors},
+                         ensure_ascii=False, indent=2))
+        return 0 if not errors else 2
     print(json.dumps(build(data, a.outdir, a.template, a.render), ensure_ascii=False, indent=2))
     return 0
 

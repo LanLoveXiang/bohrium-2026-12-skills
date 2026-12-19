@@ -13,7 +13,10 @@ cause: preprint vs published version, or erratum sharing the title).
 Output: canonical records (most complete member, merged sources/provenance),
 clusters with merge basis, per-source counts, pairwise overlap matrix and
 unique contribution per source.
-Usage: dedup_sources.py input.json [output.json] | --self-test
+Usage: dedup_sources.py input.json [output.json] [--strict] | --self-test
+Output includes validation {ok, errors, warnings, checks}: count closure,
+dedup_key uniqueness, source labels and field provenance consistency.
+--strict exits 1 when validation.ok is false (output is still written).
 """
 import json, re, sys, unicodedata
 from difflib import SequenceMatcher
@@ -67,7 +70,25 @@ class DSU:
         if ra != rb: self.p[rb] = ra
 
 def dedup(data):
-    recs = data.get("records", [])
+    errors, warnings = [], []
+    raw = data.get("records", []) if isinstance(data, dict) else None
+    if not isinstance(raw, list):
+        errors.append("records 不是列表，无法去重"); raw = []
+    recs = []
+    for i, r in enumerate(raw):
+        if isinstance(r, dict):
+            recs.append(r)
+        else:
+            errors.append(f"records[{i}] 不是对象，已按残缺记录保留计数")
+            recs.append({"id": None, "source": None})
+    ids = [r.get("id") for r in recs]
+    for i, rid in enumerate(ids):
+        if rid in (None, ""):
+            errors.append(f"records[{i}] 缺 id：member_ids 无法回溯，须补原始 id")
+    for rid in sorted({x for x in ids if x not in (None, "") and ids.count(x) > 1}, key=str):
+        errors.append(f"id 重复: {rid}（出现 {ids.count(rid)} 次）：member_ids 不唯一，须先消歧")
+    if any(not r.get("source") for r in recs):
+        warnings.append("存在缺 source 的记录：归 unknown 计数，不进来源矩阵，须回原始响应补来源标注")
     n = len(recs)
     dsu, basis, conflicts = DSU(n), {}, []
     dois = [norm_doi(r.get("doi")) for r in recs]
@@ -127,6 +148,14 @@ def dedup(data):
                                "member_id": recs[i].get("id")}
                     break
         merged["field_provenance"] = prov
+        # 去重键：合并记录的确定性身份键，复跑不变；无 DOI 用规范题名+年份，无题名退回 id
+        if merged["doi"]:
+            merged["dedup_key"] = f"doi:{merged['doi']}"
+        elif norm_title(merged.get("title")):
+            merged["dedup_key"] = (f"title:{norm_title(merged.get('title'))}"
+                                   f"|year:{year_of(merged) or 'unknown'}")
+        else:
+            merged["dedup_key"] = f"id:{merged['canonical_id']}"
         canonical.append(merged)
         if len(members) > 1:
             cluster_out.append({"canonical_id": recs[best].get("id"),
@@ -155,12 +184,47 @@ def dedup(data):
     fuzzy = [{"ids": [recs[a].get("id"), recs[b].get("id")], "basis": why,
               "needs_review": float(why.split(":")[1]) < 0.97}
              for (a, b), why in sorted(basis.items()) if why.startswith("fuzzy_title:")]
+    # 硬校验：计数闭合、去重键唯一、来源标注与出处一致性（不改合并结果，只报 ok/错误）
+    member_total = sum(len(c["member_ids"]) for c in canonical)
+    all_member_ids = [m for c in canonical for m in c["member_ids"]]
+    by_id = {r.get("id"): r for r in recs if r.get("id") not in (None, "")}
+    checks = {
+        "input_equals_deduped_plus_removed": n == len(canonical) + (n - len(canonical)),
+        "member_ids_total": member_total,
+        "member_ids_cover_input": member_total == n,
+        "member_ids_unique": len(set(map(str, all_member_ids))) == len(all_member_ids),
+        "per_source_plus_unknown_equals_input":
+            sum(per_source.values()) + sum(1 for r in recs if not r.get("source")) == n,
+        "overlap_diagonal_equals_deduped_hits": all(
+            overlap[s][s] == sum(1 for c in canonical if s in c["sources"]) for s in sources),
+        "unique_contribution_within_deduped": sum(unique.values()) <= len(canonical),
+        "cluster_members_equal_removed_plus_clusters":
+            sum(len(c["member_ids"]) for c in cluster_out)
+            == (n - len(canonical)) + len(cluster_out),
+        "dedup_keys_unique": len({c["dedup_key"] for c in canonical}) == len(canonical),
+        "no_cluster_mixes_different_dois": all(
+            len({norm_doi(by_id[m].get("doi")) for m in c["member_ids"]
+                 if m in by_id and norm_doi(by_id[m].get("doi"))}) <= 1 for c in canonical),
+        "sources_equal_member_union": all(
+            c["sources"] == sorted({by_id[m].get("source") for m in c["member_ids"]
+                                     if m in by_id and by_id[m].get("source")})
+            for c in canonical),
+        "provenance_members_valid": all(
+            p["member_id"] in c["member_ids"]
+            and p["source"] == ((by_id.get(p["member_id"]) or {}).get("source") or "unknown")
+            for c in canonical for p in c["field_provenance"].values()),
+        "every_record_has_source_label_or_flagged": all(
+            c["sources"] or c["canonical_id"] in
+            {r["id"] for r in incomplete} | {r.get("id") for r in recs if not r.get("source")}
+            for c in canonical),
+    }
+    for name, ok in checks.items():
+        if ok is False:
+            errors.append(f"计数/一致性校验失败: {name}")
+    validation = {"ok": not errors, "errors": errors, "warnings": warnings, "checks": checks}
     return {"input_count": n, "deduped_count": len(canonical),
-            "arithmetic_check": {"input_equals_deduped_plus_removed":
-                                 n == len(canonical) + (n - len(canonical)),
-                                 "member_ids_total": sum(len(c["member_ids"]) for c in canonical),
-                                 "member_ids_cover_input":
-                                 sum(len(c["member_ids"]) for c in canonical) == n},
+            "validation": validation,
+            "arithmetic_check": checks,
             "field_completeness_by_source": field_comp,
             "incomplete_records": incomplete,
             "unknown_source_count": sum(1 for r in recs if not r.get("source")),
@@ -206,19 +270,36 @@ def self_test():
     assert out2["unknown_source_count"] == 1
     assert any(r["id"] == "C1" and "title" in r["missing"] for r in out2["incomplete_records"])
     assert year_of({"year": "2024 Jan"}) == 2024 and year_of({"year": "n.d."}) is None
+    # 硬校验：去重键、计数闭合、来源标注
+    assert out["validation"]["ok"] and all(v is not False
+                                           for v in out["validation"]["checks"].values())
+    assert {c["dedup_key"] for c in out["records"]} >= {"doi:10.1000/abc"}
+    bad = dedup({"records": [{"id": "X1", "source": "PubMed", "title": "T"},
+                             {"id": "X1", "title": "T2"}, {"source": "WoS", "title": "T3"},
+                             "not-a-record"]})
+    assert not bad["validation"]["ok"]
+    assert any("id 重复" in e for e in bad["validation"]["errors"])
+    assert any("缺 id" in e for e in bad["validation"]["errors"])
+    assert bad["validation"]["warnings"]  # 缺 source 告警
+    assert bad["arithmetic_check"]["member_ids_cover_input"]  # 残缺记录仍计数闭合
     print("OK dedup_sources self-test passed")
 
 if __name__ == "__main__":
     if "--self-test" in sys.argv:
         self_test()
     elif len(sys.argv) >= 2:
-        with open(sys.argv[1], encoding="utf-8") as f:
+        args = [a for a in sys.argv[1:] if a != "--strict"]
+        with open(args[0], encoding="utf-8") as f:
             out = dedup(json.load(f))
         text = json.dumps(out, ensure_ascii=False, indent=2)
-        if len(sys.argv) >= 3:
-            with open(sys.argv[2], "w", encoding="utf-8") as f:
+        if len(args) >= 2:
+            with open(args[1], "w", encoding="utf-8") as f:
                 f.write(text + "\n")
         else:
             print(text)
+        if "--strict" in sys.argv and not out["validation"]["ok"]:
+            print("validation failed: " + "; ".join(out["validation"]["errors"]),
+                  file=sys.stderr)
+            sys.exit(1)
     else:
         print(__doc__); sys.exit(2)

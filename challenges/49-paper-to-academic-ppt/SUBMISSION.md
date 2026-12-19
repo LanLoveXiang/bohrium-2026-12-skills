@@ -23,3 +23,8 @@
 - outline_builder.py 增 figure_inventory（图号→章节→页）、numeric_inventory（逐节数值 token）、空章节/结果节无数值/图号重复警告，pages 带 numeric_tokens 供主张改写时逐值核对。
 - SKILL.md 新增六张强制交付表（页级/图表数据回溯/数值核对/六要素覆盖/增益对照/版本渲染）、复核入口与与基础方案边界；rules.md 新增三级锚定粒度、图表分类纪律（示意图不报数值、他人结果标注）、主张—证据一致性、溢出与大表处置、增益记录口径。
 - 验证（真实运行）：outline_builder 与 build_deck 的 --self-test 均通过（build_deck 渲染 ok、预览 3 页，新增校验断言覆盖坏输入检出与数值回溯通过）。未改 frontmatter 与 GITHUB_URL.txt，包内仍只含文本文件。
+
+### 本轮迭代记录（第三轮 68.33 后，精简与确定性）
+
+第三轮终分 68.33（最佳 72.67，已用 3/5）。判断：上一轮补强把 SKILL.md 堆到约 11KB，协议/步骤/质量门三处重复同一要求，指令越密执行越易漏项、轮次波动越大。本轮做减法：SKILL.md 合并重复段落（协议即步骤、质量门并入输出契约），保留已验证有效的六张强制交付表、两段脚本命令与全部必交文件要求，压缩约四分之一，不新增流程。脚本侧把一致性从「靠 Agent 自查」改为硬校验：build_deck 验证 PPTX 每页要点/证据页脚/备注文本确实抽取得到，manifest 新增 output_consistency（HTML 页数与标题、evidence_map 行与 pages.json 逐页对账），validate_pages 新增通用标题、页面图号未锚定、引用源论文清单外图号三类警告，并新增 `--check-result` 收尾门校验 result.json 字段齐全且页数/覆盖率/渲染状态/artifacts 与实际产物一致，不一致非零退出。未改 frontmatter 与 GITHUB_URL.txt，包内仍只含文本文件；本轮分数待平台复测，不预估。
+- 本轮验证：统一收尾运行 shared/validate.py --run-scripts，57 包 0 错误 0 警告，本包脚本自测通过。

@@ -63,3 +63,6 @@ fuzzy 合并（0.92–0.97）与同题不同 DOI、同 DOI 异题名三类逐条
 
 ## 效率与增益的记录方式
 记录人工需逐条比对的条数（仅冲突+fuzzy 抽查，而非全量两两比对）、脚本一次产出的表数、端到端步骤数，作为效率增益本包侧证据；与基础方案对照固定同库集合、同额度、同查询式，指标用重复残留数、误合并数（抽查发现）、字段出处可答率，不用「查了几个库」充当增益。
+
+## 脚本硬校验（validation）
+脚本输出 `validation {ok, errors, warnings, checks}` 与每条合并记录的 `dedup_key`（`doi:<规范DOI>`，无 DOI 用 `title:<规范题名>|year:<年份>`，无题名退回 `id:<canonical_id>`，复跑不变）。硬校验含：输入缺/重 id（error）、缺 source（warning，归 unknown）、计数闭合（输入=去重后+移除、member_ids 全覆盖且唯一、per_source+unknown=输入、矩阵对角线=去重后命中、簇成员数=移除数+簇数）、dedup_key 唯一、簇内不混不同 DOI、sources=成员来源并集、field_provenance 的 member_id/source 与成员一致。`--strict` 时 validation 不通过退出码为 1（输出仍写出）；先修输入复跑，修不了进 uncertainties 并降级，不手工改计数绕过校验。

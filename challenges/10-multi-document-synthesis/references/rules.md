@@ -54,3 +54,6 @@
 
 ## 一页式完整性核对（交付前）
 全部文档（盘点清单↔矩阵列，排除有理由）、全部字段组（对象/数据/方法/条件/指标/结论/局限↔矩阵行或未报告/不可比清单）、workorder 全部比较维度（↔矩阵行或未报告/不可比清单）三项逐一对账，任一落空即补行或显式登记，不留「没提就是没有」。核对结果一页写入 synthesis.md 末尾。
+
+## 脚本硬校验（validation）
+输入随附 `field_dictionary`（字符串列表、`{field, group}` 列表或字段→定义对象），主张以 `field` 引用：引用字典外字段、字典字段重复为 error；字典字段无主张行、主张未标 field、未提供字典为 warning（无行字段须补行或进未报告/不可比清单）。单元格来源定位：position 的 `source_document_id` 与 doc_id 不一致为 error（张冠李戴）；非 not_addressed 格须有 paragraph_id 或页/表/图定位（二者皆缺为 error）。报告 `validation {ok, errors, warnings, checks, cell_location_coverage}` 汇总单元格计数闭合（格数=文档×主张、每行覆盖全部文档、coverage+inferred_missing=主张数）、每格来源标注与已述格定位覆盖；error 逐条回原文修正复跑，不改报告本身。

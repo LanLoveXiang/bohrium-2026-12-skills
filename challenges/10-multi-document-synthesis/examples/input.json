@@ -17,6 +17,12 @@
     }
   ],
   "numeric_tolerance": 0.05,
+  "field_dictionary": [
+    {
+      "field": "yield",
+      "group": "结论"
+    }
+  ],
   "claims": [
     {
       "claim_id": "C1",
@@ -45,7 +51,8 @@
           "doc_id": "D3",
           "stance": "not_addressed"
         }
-      ]
+      ],
+      "field": "yield"
     }
   ]
 }

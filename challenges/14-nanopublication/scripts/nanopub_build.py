@@ -11,7 +11,13 @@ summary 汇总（证据类型/置信度/谓语词表覆盖/模板URI计数）。
 校验含: 定位粒度、摘录长度、断言数值与摘录核对、否定极性一致性、
 置信度与证据等级一致性、数值字面量数据类型、多主体混杂。
 用法: python3 nanopub_build.py input.json [-o nanopub.trig] [--report validation.json]
+      python3 nanopub_build.py --result /app/output/result.json [--report result_check.json]
       python3 nanopub_build.py --self-test
+硬校验（error，退出码 1）：assertion_text/confidence.level+basis/polarity/
+evidence_type/status 缺失或枚举非法；批量 items 为空、assertion_id 重复；
+--result 模式核对 result.json 外层字段、status 枚举、evidence 非空、
+断言表逐行必填字段与枚举、证据摘录/定位非空（evidence_missing 除外）。
+来源元数据缺口、定位粒度、模板 URI 等仍为 warning（诚实缺失不阻断）。
 """
 import argparse, hashlib, json, re, sys
 from datetime import datetime
@@ -79,7 +85,9 @@ def build(data):
     prov = data.get("provenance") or {}
     for k, label in (("derived_from", "来源 derived_from"), ("evidence_quote", "逐字证据摘录"),
                      ("source_locator", "证据定位"), ("method", "得出方式 method")):
-        if not prov.get(k):
+        if k == "evidence_quote" and prov.get("evidence_type") == "missing":
+            continue  # 诚实标 missing 时不逼填摘录（填了反而是编造风险）
+        if not str(prov.get(k) or "").strip():
             errors.append(f"证据链断裂：provenance 缺{label}")
     pub = data.get("pubinfo") or {}
     for k, label in (("creator", "creator"), ("created", "created"), ("license", "license")):
@@ -101,12 +109,12 @@ def build(data):
         if joins >= 2 or len(atext) > 280:
             warnings.append("assertion_text 疑似过宽（多关系并列或过长），应拆为单一可验证断言")
     else:
-        warnings.append("缺 assertion_text：断言表需要一条单一可验证的自然语言陈述")
+        errors.append("缺 assertion_text：断言表需要一条单一可验证的自然语言陈述")
     conf = data.get("confidence") or {}
     if conf.get("level") not in ("high", "medium", "low"):
-        warnings.append("confidence.level 缺失或不在 high/medium/low")
-    if not conf.get("basis"):
-        warnings.append("confidence.basis 缺失：置信度必须写依据（direct/indirect、样本、限定完整度）")
+        errors.append(f"confidence.level 缺失或非法: {conf.get('level')!r}（须 high/medium/low）")
+    if not str(conf.get("basis") or "").strip():
+        errors.append("confidence.basis 缺失：置信度必须写依据（direct/indirect、样本、限定完整度）")
     sm = data.get("source_metadata") or {}
     missing_sm = [f for f in SOURCE_FIELDS if not sm.get(f)]
     if missing_sm:
@@ -132,11 +140,11 @@ def build(data):
     locator = str(prov.get("source_locator") or "")
     etype = prov.get("evidence_type")
     if etype not in ("direct", "indirect", "missing"):
-        warnings.append("provenance.evidence_type 缺失或不在 direct/indirect/missing")
+        errors.append(f"provenance.evidence_type 缺失或非法: {etype!r}（须 direct/indirect/missing）")
     if etype == "missing" and quote:
         warnings.append("evidence_type=missing 但存在 evidence_quote，口径矛盾须修正")
     if etype in ("direct", "indirect") and not quote:
-        warnings.append(f"evidence_type={etype} 但无逐字摘录，证据链断裂")
+        errors.append(f"evidence_type={etype} 但无逐字摘录，证据链断裂")
     if quote and len(quote) > 600:
         warnings.append(f"evidence_quote 长 {len(quote)} 字符，疑似整段复制；取最小充分片段（通常一句/表内一行）")
     if quote and len(quote) < 10:
@@ -153,7 +161,12 @@ def build(data):
                             "逐个核对来源（推导值须在 confidence.basis 说明）")
     polarity = data.get("polarity")
     if polarity not in ("positive", "negative", "no_evidence"):
-        warnings.append("polarity 缺失或不在 positive/negative/no_evidence")
+        errors.append(f"polarity 缺失或非法: {polarity!r}（须 positive/negative/no_evidence）")
+    if data.get("status") is not None and data.get("status") not in (
+            "ok", "evidence_missing", "conflict"):
+        errors.append(f"status 非法: {data.get('status')!r}（须 ok/evidence_missing/conflict）")
+    if data.get("qualifiers") is not None and not isinstance(data.get("qualifiers"), list):
+        errors.append("qualifiers 须为数组")
     neg = re.search(r"\b(no|not|never|none|without)\b|未|无关联|没有|不显著", atext, re.I)
     if neg and polarity == "positive":
         warnings.append("assertion_text 含否定表述但 polarity=positive，复核极性"
@@ -309,7 +322,18 @@ def build_batch(items):
         "evidence_missing_ids": [r["assertion_id"] for r in rows
                                  if r.get("status") == "evidence_missing"],
         "note": "汇总供增益对照与完整性核对：direct 占比、置信度分布、词表覆盖率均由此复算"}
+    batch_errors = []
+    if not items:
+        batch_errors.append("items 为空：至少需要一条断言，不得空集交付")
+    ids = [str(it.get("assertion_id")) for it in items if isinstance(it, dict)
+           and it.get("assertion_id")]
+    dup_ids = sorted({x for x in ids if ids.count(x) > 1})
+    if dup_ids:
+        batch_errors.append(f"assertion_id 重复: {dup_ids}，逐条改唯一 id 后重跑")
+    if len(ids) != len(items):
+        batch_errors.append("存在缺 assertion_id 的条目：断言表每行须有唯一 id")
     report = {"rules_version": RULES_VERSION, "mode": "batch",
+              "batch_errors": batch_errors,
               "item_count": len(items),
               "publishable_count": sum(1 for r in reports if r["publishable"]),
               "error_count": sum(len(r["errors"]) for r in reports),
@@ -320,8 +344,88 @@ def build_batch(items):
               "summary": summary,
               "assertion_table": rows,
               "items": reports,
-              "publishable": all(r["publishable"] for r in reports) and not duplicates}
+              "publishable": bool(items) and not batch_errors
+              and all(r["publishable"] for r in reports) and not duplicates}
     return "\n".join(trigs), report
+
+
+ROW_REQUIRED = ("assertion_id", "assertion_text", "subject", "predicate",
+                "object_or_value", "confidence_basis")
+ROW_ENUMS = {"polarity": ("positive", "negative", "no_evidence"),
+             "evidence_type": ("direct", "indirect", "missing"),
+             "confidence_level": ("high", "medium", "low"),
+             "status": ("ok", "evidence_missing", "conflict")}
+STATUS_OK = ("completed", "partial", "blocked", "成功", "部分完成", "无法判断", "失败")
+
+
+def check_result(data):
+    """核对平台 result.json：外层契约字段 + 断言表（表B）逐行硬校验。"""
+    errors, warnings = [], []
+    if not isinstance(data, dict):
+        return {"ok": False, "errors": ["result.json 顶层不是对象"], "warnings": []}
+    for f in ("case_id", "result", "evidence", "status", "uncertainties"):
+        if f not in data:
+            errors.append(f"result.json 缺外层字段: {f}")
+    status = data.get("status")
+    if status not in STATUS_OK:
+        errors.append(f"status 缺失或非法: {status!r}（须 completed/partial/blocked）")
+    if status in ("completed", "成功") and not data.get("case_id"):
+        errors.append("status=completed 但 case_id 为空：须原样回填输入 case_id")
+    if not isinstance(data.get("uncertainties"), list):
+        errors.append("uncertainties 须为数组（无存疑写 []）")
+    ev = data.get("evidence")
+    if status in ("completed", "成功") and not ev:
+        errors.append("status=completed 但外层 evidence 为空：关键结论须有证据定位")
+    if isinstance(ev, list):
+        for i, e in enumerate(ev):
+            if isinstance(e, dict):
+                for k in ("claim", "source", "locator", "quote_or_value"):
+                    if not str(e.get(k) or "").strip():
+                        errors.append(f"evidence[{i}] 缺/空 {k}")
+            elif not str(e or "").strip():
+                errors.append(f"evidence[{i}] 为空")
+    elif ev is not None and not isinstance(ev, (dict, str)):
+        errors.append("evidence 须为数组（每项含 claim/source/locator/quote_or_value）")
+    result = data.get("result")
+    if not isinstance(result, dict):
+        errors.append("result 须为对象（含六张交付表）")
+        result = {}
+    rows = None
+    for key in ("assertion_table", "table_b", "assertions"):
+        if isinstance(result.get(key), list):
+            rows = result[key]
+            break
+    if rows is None and isinstance(data.get("assertion_table"), list):
+        rows = data["assertion_table"]
+    if rows is None:
+        errors.append("result 内缺 assertion_table（表B）数组")
+        rows = []
+    if status in ("completed", "成功") and not rows:
+        errors.append("status=completed 但 assertion_table 为空")
+    seen = set()
+    for i, r in enumerate(rows):
+        if not isinstance(r, dict):
+            errors.append(f"assertion_table[{i}] 不是对象")
+            continue
+        rid = r.get("assertion_id") or f"#{i}"
+        if r.get("assertion_id") in seen:
+            errors.append(f"assertion_id 重复: {rid}")
+        seen.add(r.get("assertion_id"))
+        for k in ROW_REQUIRED:
+            if not str(r.get(k) or "").strip():
+                errors.append(f"{rid}: 表B字段 {k} 缺/空")
+        for k, allowed in ROW_ENUMS.items():
+            if r.get(k) not in allowed:
+                errors.append(f"{rid}: {k} 缺失或非法: {r.get(k)!r}（须 {'/'.join(allowed)}）")
+        if r.get("qualifiers") is not None and not isinstance(r.get("qualifiers"), list):
+            errors.append(f"{rid}: qualifiers 须为数组")
+        if r.get("evidence_type") != "missing" and r.get("status") != "evidence_missing":
+            for k in ("evidence_quote", "evidence_locator"):
+                if not str(r.get(k) or "").strip():
+                    errors.append(f"{rid}: {k} 为空（无支撑须标 evidence_type=missing）")
+    return {"ok": not errors, "rules_version": RULES_VERSION, "errors": errors,
+            "warnings": warnings, "assertion_rows": len(rows),
+            "case_id": data.get("case_id"), "status": status}
 
 
 def self_test():
@@ -333,8 +437,12 @@ def self_test():
                            "predicate": "https://example.org/rel/effect-size",
                            "object": "1.8", "object_type": "literal",
                            "datatype": "http://www.w3.org/2001/XMLSchema#decimal"}],
+            "assertion_text": "Gene A was associated with disease B (OR 1.8).",
+            "polarity": "positive", "status": "ok",
+            "confidence": {"level": "medium", "basis": "direct quote, single study"},
             "provenance": {"derived_from": "https://example.org/paper/1",
                            "evidence_quote": "Gene A was associated with disease B (OR=1.8).",
+                           "evidence_type": "direct",
                            "source_locator": "p.3, Results para 2", "method": "manual extraction"},
             "pubinfo": {"creator": "https://orcid.org/0000-0000-0000-0000",
                         "created": "2026-12-19T10:00:00+08:00",
@@ -400,6 +508,31 @@ def self_test():
     assert rep_b2["summary"]["by_evidence_type"] == {"direct": 2}
     assert rep_b2["summary"]["predicate_in_vocab"] == 2
     assert len(rep_b2["potential_conflicts"]) >= 1
+    # 硬校验: 枚举非法/缺字段 = error; 空批量/重复 id 不可发布
+    _, rep_e = build(dict(good, polarity="maybe"))
+    assert not rep_e["publishable"] and any("polarity" in e for e in rep_e["errors"])
+    _, rep_empty = build_batch([])
+    assert not rep_empty["publishable"] and rep_empty["batch_errors"]
+    _, rep_dupid = build_batch([dict(good, assertion_id="A1"),
+                                dict(good2, assertion_id="A1")])
+    assert not rep_dupid["publishable"] and any("重复" in e for e in rep_dupid["batch_errors"])
+    # --result 契约模式: 合格通过, 缺字段/空证据/枚举非法报错
+    row = {"assertion_id": "A1", "assertion_text": "Gene A associated with disease B.",
+           "subject": "Gene A", "predicate": "associated-with",
+           "object_or_value": "disease B", "qualifiers": [], "polarity": "positive",
+           "evidence_quote": "Gene A was associated with disease B.",
+           "evidence_locator": "p.3, Results para 2", "evidence_type": "direct",
+           "confidence_level": "medium", "confidence_basis": "direct quote",
+           "status": "ok"}
+    res = {"case_id": "C1", "status": "completed", "uncertainties": [],
+           "evidence": [{"claim": "A-B", "source": "paper", "locator": "p.3",
+                         "quote_or_value": "associated"}],
+           "result": {"assertion_table": [row]}}
+    assert check_result(res)["ok"], check_result(res)
+    bad_res = {"status": "done", "evidence": [], "uncertainties": "none",
+               "result": {"assertion_table": [dict(row, polarity="?", evidence_quote="")]}}
+    r_bad = check_result(bad_res)
+    assert not r_bad["ok"] and len(r_bad["errors"]) >= 5, r_bad["errors"]
     print("OK nanopub_build self-test passed")
 
 
@@ -407,12 +540,26 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("input", nargs="?"); ap.add_argument("-o", "--output")
     ap.add_argument("--report"); ap.add_argument("--self-test", action="store_true")
+    ap.add_argument("--result", help="核对平台 result.json 外层契约与断言表")
     a = ap.parse_args()
     if a.self_test:
         self_test(); return 0
-    if not a.input:
-        ap.error("需要 input.json 或 --self-test")
-    data = json.load(open(a.input, encoding="utf-8"))
+    if not a.input and not a.result:
+        ap.error("需要 input.json、--result result.json 或 --self-test")
+    path = a.result or a.input
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, json.JSONDecodeError) as e:
+        print(f"ERROR: 无法读取/解析 {path}: {e}", file=sys.stderr)
+        return 2
+    if a.result:
+        rep = check_result(data)
+        text = json.dumps(rep, ensure_ascii=False, indent=2)
+        if a.report:
+            open(a.report, "w", encoding="utf-8").write(text + "\n")
+        print(text)
+        return 0 if rep["ok"] else 1
     if isinstance(data, list):
         trig, rep = build_batch(data)
     elif isinstance(data, dict) and isinstance(data.get("items"), list):

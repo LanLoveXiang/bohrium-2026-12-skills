@@ -5,7 +5,8 @@ Stdlib only. Input JSON schema:
 {
   "documents": [{"id": "D1", "title": str, "year": int}],
   "numeric_tolerance": 0.05,          // 相对差阈值，缺省 0.05
-  "claims": [{"claim_id": "C1", "topic": str, "statement": str,
+  "field_dictionary": [{"field": "yield", "group": "结论"}],  // 冻结字段字典,主张以 field 引用
+  "claims": [{"claim_id": "C1", "topic": str, "field": "yield", "statement": str,
               "positions": [{"doc_id": "D1",
                              "stance": "support|oppose|mixed|not_addressed",
                              "value": num, "unit": str,
@@ -48,6 +49,34 @@ def build(doc):
         issues.append(issue("error", "bad_tolerance", "$.numeric_tolerance",
                             f"numeric_tolerance 无效: {tol!r}")); tol = 0.05
 
+    # 字段字典一致性:可选 field_dictionary(字符串列表/{field,group} 列表/字段->定义 对象);
+    # 主张以 field 引用字典字段,引用不存在=error,字典字段无主张行=warning(须在未报告/不可比清单交代)
+    dict_fields = []
+    raw_dict = doc.get("field_dictionary")
+    if raw_dict is None:
+        issues.append(issue("warning", "no_field_dictionary", "$.field_dictionary",
+                            "未提供 field_dictionary:主张行与冻结字段字典的一致性无法机检,"
+                            "请把字段字典随输入一并给出"))
+    elif isinstance(raw_dict, dict):
+        dict_fields = [str(k) for k in raw_dict]
+    elif isinstance(raw_dict, list):
+        for e in raw_dict:
+            name = e if isinstance(e, str) else (
+                e.get("field") or e.get("name") or e.get("id")) if isinstance(e, dict) else None
+            if name:
+                dict_fields.append(str(name))
+            else:
+                issues.append(issue("error", "bad_field_dictionary_entry",
+                                    "$.field_dictionary", f"字段字典条目无法识别: {e!r}"))
+    else:
+        issues.append(issue("error", "bad_field_dictionary", "$.field_dictionary",
+                            "field_dictionary 应为列表或对象"))
+    for name, n in Counter(dict_fields).items():
+        if n > 1:
+            issues.append(issue("error", "duplicate_field", "$.field_dictionary",
+                                f"字段字典字段重复: {name}"))
+    dict_field_set = set(dict_fields)
+
     claims = doc.get("claims") or []
     if not claims:
         issues.append(issue("error", "no_claims", "$.claims", "无主张条目"))
@@ -63,7 +92,16 @@ def build(doc):
             issues.append(issue("error", "claim_no_statement", str(cid), "主张缺 statement"))
         if not (claim.get("topic") or "").strip():
             issues.append(issue("warning", "claim_no_topic", str(cid), "主张缺 topic，无法按主题归组"))
-        row = {"claim_id": cid, "topic": claim.get("topic"),
+        field = claim.get("field")
+        if dict_field_set:
+            if field is None:
+                issues.append(issue("warning", "claim_no_field", str(cid),
+                                    "主张未标注 field:无法核对它对应字段字典哪一行"))
+            elif str(field) not in dict_field_set:
+                issues.append(issue("error", "unknown_field", str(cid),
+                                    f"主张 field={field!r} 不在字段字典中:先冻结字典再抽取,"
+                                    "不得抽取中途自创字段"))
+        row = {"claim_id": cid, "topic": claim.get("topic"), "field": field,
                "statement": claim.get("statement"), "cells": {}}
         positions = claim.get("positions") or []
         seen_docs = Counter()
@@ -83,6 +121,16 @@ def build(doc):
                                     f"{did} 立场无效: {stance!r}，应为 {sorted(STANCES)}")); continue
             coverage[did][stance] += 1
             stances[stance].append(did)
+            # 单元格来源定位:标注的来源必须就是本列文档,防张冠李戴
+            src = pos.get("source_document_id")
+            if src is not None and str(src) != did:
+                issues.append(issue("error", "cell_source_mismatch", str(cid),
+                                    f"单元格 doc_id={did} 却标注 source_document_id={src}:"
+                                    "取值必须来自它标注的那篇,先核对再交付"))
+            if pos.get("value") is not None and not isinstance(pos["value"], (int, float)):
+                issues.append(issue("warning", "value_not_numeric", str(cid),
+                                    f"{did} value 非数值 {pos['value']!r}:定量比较只认数值,"
+                                    "文本取值请放 quote/conditions"))
             # 轻量警告:数值/条件完整性(只警告不改值)
             if isinstance(pos.get("value"), (int, float)):
                 if stance == "not_addressed":
@@ -100,9 +148,11 @@ def build(doc):
                 issues.append(issue("warning", "mixed_no_conditions", str(cid),
                                     f"{did} mixed 缺条件:mixed 必须写清有条件支持的条件"))
             if stance != "not_addressed":
-                if not (pos.get("locator") or "").strip():
+                if not str(pos.get("locator") or "").strip() \
+                        and not str(pos.get("paragraph_id") or "").strip():
                     issues.append(issue("error", "position_no_locator", str(cid),
-                                        f"{did} 对该主张的立场缺定位（页/表/段），不可核验"))
+                                        f"{did} 对该主张的立场缺定位（paragraph_id 或页/表/图），"
+                                        "不可核验;材料未给 paragraph_id 时填页/表定位,不得编造"))
                 if not (pos.get("quote") or "").strip():
                     issues.append(issue("warning", "position_no_quote", str(cid),
                                         f"{did} 立场缺原文摘录，复核时需回原文"))
@@ -157,8 +207,44 @@ def build(doc):
     for cid, n in seen_claims.items():
         if n > 1:
             issues.append(issue("error", "duplicate_claim", "$.claims", f"claim_id 重复: {cid}"))
+    used_fields = {str(r["field"]) for r in matrix if r.get("field") is not None}
+    for name in dict_fields:
+        if name not in used_fields:
+            issues.append(issue("warning", "field_without_row", "$.field_dictionary",
+                                f"字段字典字段 {name} 无主张行:须补行,或在未报告/不可比清单"
+                                "显式交代,不得静默落空"))
     errors = [i for i in issues if i["level"] == "error"]
-    return {"ok": not errors, "documents": doc_ids,
+    # 硬校验汇总:单元格计数闭合、每格来源标注、已定位格占比(只汇总,不改矩阵)
+    cells = [c for r in matrix for c in r["cells"].values()]
+    addressed = [c for c in cells if c["stance"] != "not_addressed"]
+    located = [c for c in addressed
+               if str(c.get("paragraph_id") or "").strip()
+               or str(c.get("locator") or "").strip()]
+    checks = {
+        "cells_equal_documents_x_claims": len(cells) == len(doc_ids) * len(matrix),
+        "every_row_covers_all_documents":
+            all(set(r["cells"]) == set(doc_ids) for r in matrix),
+        "coverage_plus_inferred_equals_claims": all(
+            sum(coverage[d].values())
+            + sum(1 for r in matrix if r["cells"].get(d, {}).get("inferred_missing"))
+            == len(matrix) for d in doc_ids),
+        "every_cell_has_source_document_id":
+            all(c.get("source_document_id") in doc_ids for c in cells),
+        "addressed_cells_located": len(located) == len(addressed),
+        "field_dictionary_consistent":
+            not any(i["code"] in ("unknown_field", "duplicate_field",
+                                  "bad_field_dictionary", "bad_field_dictionary_entry")
+                    for i in issues),
+    }
+    validation = {"ok": not errors and all(checks.values()),
+                  "errors": [i["message"] for i in errors],
+                  "warnings": [i["message"] for i in issues if i["level"] == "warning"],
+                  "checks": checks,
+                  "cell_location_coverage": {
+                      "addressed_cells": len(addressed), "located_cells": len(located),
+                      "inferred_missing_cells":
+                          sum(1 for c in cells if c.get("inferred_missing"))}}
+    return {"ok": not errors, "documents": doc_ids, "validation": validation,
             "counts": {"documents": len(doc_ids), "claims": len(matrix),
                        "conflicts": len(conflicts),
                        "errors": len(errors), "warnings": len(issues) - len(errors)},
@@ -243,6 +329,38 @@ def self_test():
     wcodes = {i["code"] for i in build(warn_doc)["issues"]}
     assert {"value_no_unit", "value_no_conditions", "mixed_no_conditions",
             "not_addressed_with_value"} <= wcodes, wcodes
+    # 字段字典一致性 + 单元格来源定位硬校验
+    dict_doc = {"documents": [{"id": "D1"}, {"id": "D2"}],
+                "field_dictionary": [{"field": "yield", "group": "结论"},
+                                     {"field": "cost", "group": "条件"}],
+                "claims": [
+                    {"claim_id": "C1", "topic": "t", "field": "yield", "statement": "s",
+                     "positions": [
+                         {"doc_id": "D1", "stance": "support", "value": 1, "unit": "%",
+                          "conditions": "c", "paragraph_id": "p-12", "quote": "q"},
+                         {"doc_id": "D2", "stance": "not_addressed"}]},
+                    {"claim_id": "C2", "topic": "t", "field": "invented", "statement": "s",
+                     "positions": [
+                         {"doc_id": "D1", "stance": "support", "quote": "q",
+                          "source_document_id": "D2"},
+                         {"doc_id": "D2", "stance": "not_addressed"}]}]}
+    dr = build(dict_doc)
+    dcodes = {i["code"] for i in dr["issues"]}
+    assert {"unknown_field", "field_without_row", "cell_source_mismatch",
+            "position_no_locator"} <= dcodes, dcodes
+    assert not dr["validation"]["ok"]
+    assert dr["validation"]["checks"]["cells_equal_documents_x_claims"]
+    assert dr["validation"]["cell_location_coverage"] == {
+        "addressed_cells": 2, "located_cells": 1, "inferred_missing_cells": 0}
+    ok_doc = {"documents": [{"id": "D1"}, {"id": "D2"}],
+              "field_dictionary": ["yield"],
+              "claims": [{"claim_id": "C1", "topic": "t", "field": "yield",
+                          "statement": "s",
+                          "positions": [
+                              {"doc_id": "D1", "stance": "support", "locator": "p.1",
+                               "quote": "q"},
+                              {"doc_id": "D2", "stance": "not_addressed"}]}]}
+    assert build(ok_doc)["validation"]["ok"]
     print("self-test OK: build_alignment_matrix")
 
 

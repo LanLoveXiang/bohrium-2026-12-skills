@@ -19,3 +19,7 @@
 ## 迭代记录（第三轮，本次提交）
 
 第二轮改进后平台实测 73 分（首轮 67.67 → 第二轮 73，3 固定案例），「断言表 + 每条断言一个 nanopub + 覆盖清单」方向有效，本轮不推翻，针对剩余短板补强，目标 ≥75，实际以平台复测为准。本轮改进：(1) 生态复用——新增 `examples/sample20.json` 20 条虚构断言样例集（覆盖受控词表、三种极性、数值断言、限定、direct/indirect、置信度分级），实跑 20 条全部 publishable、errors 0、谓语词表覆盖 20/20、TriG 含 20 个 nanopublication，warnings 仅模板 URI 待映射；(2) 完整性——脚本断言表输出补全表 B 字段（subject/predicate/object_or_value/unit/qualifiers/polarity/confidence_level/basis/source_id/status 输入透传），限定/极性/证据类型/置信度随 TriG provenance 携带，批量报告新增 summary 分布统计与 near_duplicates/potential_conflicts 检出；(3) 正确性校验——定位粒度（页/段/表/图）报警、摘录过长/过短报警、断言数值与摘录逐数核对、否定极性一致性、置信度与证据等级一致性、数值字面量 datatype、多主体/多三元组过宽报警、derived_from 非 URI 按字面量写入；(4) SKILL 补表 G 复核与分歧记录、与基础方案边界对照表，rules 补句子/表格级定位与数值核对细则、扩充异常表（预印本/正式版、补充材料、非英文原文、近重复与冲突处置）。脚本 --self-test 通过（含 v3 新断言）。未编造分数或案例结果；样例均为虚构并标注。
+
+## 迭代记录（第四轮，本次提交：精简与确定性）
+
+第三轮后平台最佳 73 分（已用 3/5）。本轮不新增流程，只做减法与硬校验：SKILL.md 删除与平台执行协议重复的「输入盘点/执行步骤/判断规则要点/质量门」四节并入协议，13823→10886 字节（-21%），交付表 A–G、批量脚本命令、20 条样例集（examples/sample20.json）与增益对照表原样保留。脚本硬校验升级：assertion_text、confidence.level/basis、polarity、evidence_type、status 缺失或枚举非法由 warning 升 error；批量 items 为空、assertion_id 缺失/重复报错；新增 `--result` 模式核对 result.json 外层字段（case_id/result/evidence/status/uncertainties）、status 枚举、evidence 非空与断言表逐行必填/枚举/摘录定位非空（evidence_missing 除外），失败退出码 1 并逐条报错；文件缺失/JSON 损坏退出码 2 并给出明确错误。来源元数据缺口、定位粒度、模板 URI 仍为 warning，诚实缺失不阻断；evidence_type=missing 时不再逼填摘录。实跑：--self-test 通过（含新增硬校验负例）；examples/input.json 与 sample20.json 均 exit 0（20 条 errors 0、publishable）；坏 result.json 负例 exit 1 逐条报错。未编造分数，效果待平台复测。
