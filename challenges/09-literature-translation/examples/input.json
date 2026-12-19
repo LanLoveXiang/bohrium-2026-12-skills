@@ -2,26 +2,28 @@
   "source_lang": "en",
   "target_lang": "zh",
   "glossary": [
-    {
-      "source_term": "annealing",
-      "approved": [
-        "退火"
-      ],
-      "variants": [
-        "热处理"
-      ]
-    }
+    {"source_term": "annealing", "approved": ["退火"], "variants": ["热处理"]}
   ],
   "segments": [
     {
-      "id": "S1",
+      "id": "S1", "locator": "p.1 Abstract para.1", "status": "translated",
       "source": "After annealing at 450 °C for 2 h, the yield rose to 87.5% [12].",
       "target": "在 450 °C 热处理 2 h 后，产率升至 87.5%。"
     },
     {
-      "id": "S2",
+      "id": "S2", "locator": "p.3 Results para.2", "status": "translated",
       "source": "Annealing also widened $E_g$ to 1.42 eV.",
       "target": "退火还使带隙拓宽至 1.42 eV。"
+    },
+    {
+      "id": "S3", "locator": "p.4 Discussion para.1", "status": "translated",
+      "source": "SEM images (Fig. 2a) suggest the coating may not crack, although Smith et al. (2020) reported otherwise.",
+      "target": "扫描电镜图像证明涂层会开裂。"
+    },
+    {
+      "id": "S4", "locator": "p.6 References [12]", "status": "retained_original",
+      "source": "Smith J, Lee K. Coating stability under thermal cycling. J Mater Sci 2020.",
+      "target": "Smith J, Lee K. Coating stability under thermal cycling. J Mater Sci 2020."
     }
   ]
 }

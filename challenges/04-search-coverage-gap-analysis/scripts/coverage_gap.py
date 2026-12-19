@@ -41,7 +41,21 @@ evaluable denominator, both reported); reference_graph edges
 [{from,to}] (retained citation graph, dangling endpoints reported);
 iterations [{iteration,query,source,retrieved:[records]}] for organizer-local
 incremental import states and cumulative coverage per iteration.
-Usage: coverage_gap.py input.json [output.json] | --self-test
+Usage: coverage_gap.py input.json [output.json] [--report report.md] | --self-test
+Optional v5: field-alias tolerant input (DOI/title/source/database/id and
+records/items/references, retrieved/results/hits variants); multi-key
+reference dedup (DOI and title keys both checked); near-miss candidates
+(0.80<=title similarity<0.95) per missed item for adjudication instead of
+silent miss; Wilson 95% CI for coverage (small reference sets); stratified
+coverage matrix (year bucket/language/type/indexed status when present);
+per-miss pinpoint {query,field,source,limit} passthrough plus a generated
+supplementary-search plan grouped by reason with concrete query templates
+and max-recoverable counts; iteration saturation estimate; Chapman
+capture-recapture sensitivity estimate across the two largest sources
+(assumptions stated, never reported as absolute coverage);
+reference-overlap share of retrieved set (explicitly not precision);
+--report writes a deterministic Markdown report with all mandatory tables
+so the agent does not hand-assemble numbers.
 """
 import hashlib, json, re, sys, unicodedata
 from difflib import SequenceMatcher
@@ -118,6 +132,164 @@ def match_flags(ref, rec, basis):
         if ra and ca and not (ra & ca):
             flags.append("author_surname_no_overlap")
     return flags
+
+ALIASES={"doi":["doi","DOI","Doi"],"title":["title","Title","ti"],
+ "source":["source","database","db","Source"],"id":["id","ID","record_id","key"],
+ "year":["year","Year","py","publication_year"],"authors":["authors","author","Authors"]}
+def norm_record(r):
+    if not isinstance(r,dict): return r
+    out=dict(r)
+    for canon,alts in ALIASES.items():
+        if out.get(canon) in (None,""):
+            for a in alts:
+                if r.get(a) not in (None,""): out[canon]=r[a]; break
+    if isinstance(out.get("authors"),str):
+        out["authors"]=[a.strip() for a in re.split(r"[;；]",out["authors"]) if a.strip()]
+    return out
+def first_list(d,keys):
+    for k in keys:
+        if isinstance(d.get(k),list): return d[k]
+    return []
+def normalize_input(data):
+    """Accept common field-name variants from case materials so mapping
+    errors do not silently zero the coverage. Canonical names win."""
+    data=dict(data or {})
+    rb=data.get("reference_set") or data.get("reference") or {}
+    if isinstance(rb,list): rb={"records":rb}
+    rb=dict(rb); rb["records"]=[norm_record(r) for r in
+        first_list(rb,["records","items","references","entries"])]
+    data["reference_set"]=rb
+    data["retrieved"]=[norm_record(r) for r in
+        first_list(data,["retrieved","results","hits","retrieved_records"])]
+    if data.get("supplementary_retrieved") is not None:
+        data["supplementary_retrieved"]=[norm_record(r) for r in
+            data["supplementary_retrieved"]]
+    for it in data.get("iterations") or []:
+        if isinstance(it,dict) and isinstance(it.get("retrieved"),list):
+            it["retrieved"]=[norm_record(r) for r in it["retrieved"]]
+    return data
+
+def wilson_ci(k,n,z=1.96):
+    if not n: return None
+    p=k/n; den=1+z*z/n; centre=(p+z*z/(2*n))/den
+    half=z*((p*(1-p)/n+z*z/(4*n*n))**0.5)/den
+    return {"k":k,"n":n,"point":round(p,4),
+            "ci95":[round(max(0.0,centre-half),4),round(min(1.0,centre+half),4)],
+            "note":"Wilson 95% 区间；参考集越小区间越宽，报告覆盖率须同报分子/分母原数与本区间"}
+
+def near_miss_candidates(ref,retrieved,lo=0.80):
+    """Best sub-threshold title candidate for a missed item: surfaces
+    probable same-paper variants (subtitle dropped, punctuation, version)
+    for adjudication instead of silently counting a hard miss."""
+    rt=norm_title(ref.get("title")); rd=norm_doi(ref.get("doi"))
+    if not rt: return []
+    scored=[]
+    for r in retrieved:
+        ct=norm_title(r.get("title"))
+        if not ct: continue
+        ratio=SequenceMatcher(None,rt,ct).ratio()
+        if lo<=ratio<0.95:
+            cd=norm_doi(r.get("doi"))
+            scored.append({"retrieved_id":r.get("id"),"title":r.get("title"),
+                "similarity":round(ratio,3),"source":r.get("source"),
+                "doi_conflict":bool(rd and cd and rd!=cd),
+                "disposition":"待人工裁决：确认同一文献则改判命中并重跑；DOI 冲突者优先按标识冲突处置"})
+    return sorted(scored,key=lambda x:-x["similarity"])[:3]
+
+def strata_coverage(deduped_refs,matched_ids):
+    def bucket(ref,field):
+        v=ref.get(field)
+        if field=="year":
+            try: y=int(str(v)[:4])
+            except (TypeError,ValueError): return None
+            return f"{y//5*5}-{y//5*5+4}"
+        return str(v) if v not in (None,"") else None
+    out={}
+    for field in ("year","language","type","indexed_in_searched_sources"):
+        groups={}
+        for ref in deduped_refs:
+            b=bucket(ref,field)
+            if b is None: continue
+            g=groups.setdefault(b,{"total":0,"matched":0,"missed_ids":[]})
+            g["total"]+=1
+            if ref.get("id") in matched_ids: g["matched"]+=1
+            else: g["missed_ids"].append(ref.get("id"))
+        if len(groups)>=2:
+            for g in groups.values():
+                g["coverage"]=round(g["matched"]/g["total"],4)
+            out[field]=dict(sorted(groups.items()))
+    return out
+
+PLAN_TEMPLATES={
+ "screening_error":("恢复筛选误排记录并复核筛选台账（不改检索式）",None),
+ "filter_excluded":("逐项放宽/取消不合理限定后以原式复检",None),
+ "not_indexed":("换未检来源库以原式补检（改式在原库无效）",None),
+ "terminology_mismatch":("把漏检文献实际用词以 OR 并入自由词+主题词复检",
+    "({orig}) OR ({syn})"),
+ "syntax_or_field_error":("逐子句拆解原式、放宽字段限定（TI→TI/AB→全字段）逐句复检",None),
+ "unknown_insufficient_evidence":("先补查诊断字段（收录/用词/限定）再定补检动作，禁止盲目换同义词重跑",None)}
+PLAN_ORDER=["screening_error","filter_excluded","terminology_mismatch",
+            "syntax_or_field_error","not_indexed","unknown_insufficient_evidence"]
+def supplementary_plan(attribution,missed_by_id,query_terms):
+    groups={}
+    for a in attribution:
+        groups.setdefault(a["reason_code"],[]).append(a)
+    plan=[]
+    for code in PLAN_ORDER:
+        items=groups.get(code)
+        if not items: continue
+        action,tmpl=PLAN_TEMPLATES[code]
+        entry={"reason_code":code,"action":action,
+               "target_reference_ids":[a["reference_id"] for a in items],
+               "max_recoverable":len(items),
+               "note":"max_recoverable 为该动作理论上限（全部找回时），实际以补检复算 newly_matched 为准"}
+        if tmpl:
+            syns=sorted({str(missed_by_id[a["reference_id"]].get("synonym_term"))
+                         for a in items
+                         if missed_by_id[a["reference_id"]].get("synonym_term")})
+            entry["synonym_terms_from_missed_items"]=syns
+            entry["query_template"]=tmpl.format(
+                orig=" OR ".join(query_terms) if query_terms else "<原检索词>",
+                syn=" OR ".join(f'"{s}"' for s in syns) if syns
+                    else "<漏检文献题名/摘要实际用词，逐条填入>")
+        plan.append(entry)
+    return plan
+
+def saturation_estimate(iterations):
+    gains=[i["newly_matched_count"] for i in iterations]
+    if not gains: return None
+    est={"iteration_newly_matched":gains}
+    if gains[-1]==0:
+        est["assessment"]="末轮零新增：饱和信号成立，按停止规则终止并报告残余遗漏"
+    elif len(gains)>=2 and gains[-2]>0:
+        ratio=gains[-1]/gains[-2]
+        est["decay_ratio_last"]=round(ratio,3)
+        est["estimated_remaining_recoverable"]=(
+            round(gains[-1]*ratio/(1-ratio),1) if ratio<1 else None)
+        est["assessment"]=("几何衰减外推的剩余可找回量（粗估，仅作是否再补一轮的参考，"
+                           "不进覆盖率分子）" if ratio<1 else
+                           "末轮增益未衰减：补检仍在产出，可按残余类别再定向一轮")
+    else:
+        est["assessment"]="仅一轮迭代，无衰减信息：以末轮新增与残余类别判断是否继续"
+    return est
+
+def capture_recapture(source_hits):
+    """Chapman estimator across the two largest sources. Sensitivity
+    analysis only: independence/homogeneity rarely hold for databases,
+    so this never replaces reference-set coverage."""
+    ranked=sorted(source_hits.items(),key=lambda kv:-len(kv[1]))
+    if len(ranked)<2: return None
+    (s1,a),(s2,b)=ranked[0],ranked[1]
+    m=len(a&b)
+    if m==0:
+        return {"sources":[s1,s2],"overlap":0,
+                "note":"两来源命中零重叠，捕获-再捕获不可估计；本身提示来源互补或参考集过小"}
+    est=((len(a)+1)*(len(b)+1)/(m+1))-1
+    return {"sources":[s1,s2],"matched_per_source":[len(a),len(b)],"overlap":m,
+            "chapman_estimated_pool":round(est,1),
+            "union_matched":len(a|b),
+            "note":"敏感性估计：假设两来源独立且每篇被检概率同质，数据库间通常不成立；"
+                   "只用于提示参考集外可能规模，禁止表述为绝对覆盖率或全部相关文献数"}
 
 def identifier_conflicts(ref_records, retrieved):
     """Same normalized title but different DOI on both sides: listed for
@@ -199,17 +371,21 @@ def iteration_summary(data, deduped_refs):
     return out
 
 def analyze(data):
+    data = normalize_input(data)
     ref_block = data.get("reference_set", {})
     ref_records = ref_block.get("records", [])
     retrieved = data.get("retrieved", [])
     warnings = []
-    # deduplicate reference set itself; duplicates would inflate denominator
+    # deduplicate reference set itself; duplicates would inflate denominator.
+    # Multi-key: check DOI key AND title key, so the same paper listed once
+    # with DOI and once title-only is still caught.
     seen, deduped_refs, ref_dups = set(), [], []
     for r in ref_records:
-        key = norm_doi(r.get("doi")) or norm_title(r.get("title"))
-        if key and key in seen:
+        keys = {k for k in (("doi:"+norm_doi(r.get("doi"))) if norm_doi(r.get("doi")) else None,
+                            ("ti:"+norm_title(r.get("title"))) if norm_title(r.get("title")) else None) if k}
+        if keys & seen:
             ref_dups.append(r.get("id")); continue
-        seen.add(key); deduped_refs.append(r)
+        seen |= keys; deduped_refs.append(r)
     if ref_dups:
         warnings.append(f"参考集内部重复 {ref_dups}，已去重后计算分母，原始条数 {len(ref_records)}")
     independent = ref_block.get("independent")
@@ -228,6 +404,11 @@ def analyze(data):
                             "title": ref.get("title"),
                             "evidence_anchor": ref.get("evidence_anchor"),
                             "evidence_anchor_missing": not bool(ref.get("evidence_anchor")),
+                            "pinpoint": {k: ref.get(k) for k in
+                                ("query_id","query","field","source_checked",
+                                 "excluded_by_limits","synonym_term","time_window")
+                                if ref.get(k) not in (None,"")},
+                            "near_miss_candidates": near_miss_candidates(ref, retrieved),
                             **a})
     # v4 input hygiene: unmatchable refs, retrieved duplicates, missing source
     unmatchable = [r.get("id") for r in deduped_refs
@@ -392,7 +573,100 @@ def analyze(data):
     result["hit_matrix_rows"] = len(hit_matrix)
     result["reconciliation"]["hit_matrix_rows_equals_deduped"] = \
         len(hit_matrix) == len(deduped_refs)
+    # v5: uncertainty, strata, directed supplementary plan, saturation
+    result["coverage_ci95"] = wilson_ci(base["matched"], len(deduped_refs))
+    result["coverage_evaluable_ci95"] = wilson_ci(
+        eval_cov["matched"], len(evaluable))
+    result["coverage_by_stratum"] = strata_coverage(deduped_refs, matched_ids)
+    result["supplementary_plan"] = supplementary_plan(
+        attribution, {r.get("id"): r for r in missed_records}, query_terms)
+    result["saturation_estimate"] = saturation_estimate(result["iterations"])
+    result["capture_recapture_sensitivity"] = capture_recapture(source_hits)
+    ref_keys_all = {norm_doi(r.get("doi")) or norm_title(r.get("title"))
+                    for r in deduped_refs}
+    overlap = sum(1 for r in retrieved
+                  if (norm_doi(r.get("doi")) or norm_title(r.get("title")))
+                  in ref_keys_all)
+    result["retrieved_reference_overlap"] = {
+        "retrieved_total": len(retrieved), "in_reference_set": overlap,
+        "share": round(overlap/len(retrieved),4) if retrieved else None,
+        "note": "检出集与参考集的重叠占比，不是查准率：参考集外检出可能同样相关，"
+                "禁止表述为不相关占比"}
+    near = {a["reference_id"]: a["near_miss_candidates"]
+            for a in attribution if a["near_miss_candidates"]}
+    if near:
+        warnings.append(f"漏检中 {len(near)} 条有 0.80-0.95 相似度近似候选 {sorted(near)}："
+                        "逐条裁决是否为同一文献，改判后重跑，未裁决前按漏检计")
+    result["near_miss_reference_ids"] = sorted(near)
     return result
+
+def render_report(out):
+    """Deterministic Markdown report: every number comes from analyze()
+    output, so the report can never disagree with output.json."""
+    b=out["coverage_before_supplementary"]; d=out["denominators"]
+    ci=out.get("coverage_ci95") or {}
+    L=["# 检索覆盖率与遗漏分析报告（脚本直出，数值与 output.json 一致）","",
+       f"- 参考集来源（provenance）：{out.get('reference_provenance')}",
+       f"- 参考集独立性（independent）：{out.get('reference_independent')}",
+       f"- 冻结版本：{out.get('reference_set_version')}；分母指纹：{out.get('denominator_fingerprint')}",
+       f"- 公式：覆盖率 = 命中参考条数 / 参考集去重后条数 = {b['matched']}/{b['reference_total']} = {b['coverage']}"
+       + (f"（Wilson 95% CI {ci.get('ci95')}）" if ci else ""),
+       f"- 双分母：毛 {d['gross']} 条覆盖率 {d['coverage_gross']}；可评价 {d['evaluable']} 条覆盖率 {d['coverage_evaluable']}；"
+       f"剔除模糊匹配保守覆盖率 {out.get('coverage_excluding_fuzzy')}",
+       f"- 漏检 {b['missed']} 条，归因构成 {out.get('misses_by_reason')}，"
+       f"unknown 占比 {out.get('unknown_attribution_share')}","",
+       "## 逐条命中矩阵","",
+       "| reference_id | status | match_basis | retrieved_id | source | miss_reason | 补检后状态 |",
+       "|---|---|---|---|---|---|---|"]
+    for r in out["hit_matrix"]:
+        L.append(f"| {r['reference_id']} | {r['status']} | {r['match_basis'] or ''} | "
+                 f"{r['retrieved_id'] or ''} | {r['source'] or ''} | "
+                 f"{r['miss_reason_code'] or ''} | {r['supplementary_status']} |")
+    L+=["","## 来源级覆盖率（同分母）","",
+        "| 来源 | 命中 | 覆盖率 | 独有命中数 |","|---|---|---|---|"]
+    for s,v in out["per_source_coverage"].items():
+        L.append(f"| {s} | {v['matched']} | {v['coverage']} | {v.get('unique_matched_count')} |")
+    if out.get("coverage_by_stratum"):
+        L+=["","## 分层覆盖矩阵",""]
+        for field,groups in out["coverage_by_stratum"].items():
+            L.append(f"- 按 {field}："+"；".join(
+                f"{k} {g['matched']}/{g['total']}={g['coverage']}"
+                for k,g in groups.items()))
+    L+=["","## 漏检逐条归因与定向补检计划",""]
+    for a in out["miss_attribution"]:
+        nm=a.get("near_miss_candidates") or []
+        L.append(f"- {a['reference_id']}：{a['reason_code']}——{a['explanation']}"
+                 + (f"；pinpoint={a['pinpoint']}" if a.get("pinpoint") else "")
+                 + (f"；近似候选待裁决 {[(c['retrieved_id'],c['similarity']) for c in nm]}" if nm else ""))
+    for p in out.get("supplementary_plan") or []:
+        L.append(f"- 补检[{p['reason_code']}] {p['action']}；目标 {p['target_reference_ids']}；"
+                 f"上限可找回 {p['max_recoverable']}"
+                 + (f"；查询式模板：{p['query_template']}" if p.get("query_template") else ""))
+    if "coverage_after_supplementary" in out:
+        a=out["coverage_after_supplementary"]
+        L+=["","## 补检复算（同分母）","",
+            f"- 补检后 {a['matched']}/{a['reference_total']} = {a['coverage']}，"
+            f"增量 {out.get('coverage_delta')}，新增命中 {out.get('supplementary_newly_matched_ids')}，"
+            f"边际收益 {out.get('supplementary_marginal_benefit')}",
+            f"- 残余漏检 {out.get('still_missed_ids')}，构成 {out.get('still_missed_by_reason')}",
+            f"- 停止评估：{out.get('stop_assessment')}"]
+    if out.get("iterations"):
+        L+=["","## 迭代记录","","| 轮次 | 查询式 | 来源 | 本轮新增命中 | 累计覆盖率 | zero_gain |",
+            "|---|---|---|---|---|---|"]
+        for i in out["iterations"]:
+            L.append(f"| {i['iteration']} | {i.get('query') or ''} | {i.get('source') or ''} | "
+                     f"{i['newly_matched_ids']} | {i['cumulative_coverage']} | {i['zero_gain']} |")
+    if out.get("saturation_estimate"):
+        L.append(f"\n饱和估计：{out['saturation_estimate']}")
+    if out.get("capture_recapture_sensitivity"):
+        L.append(f"\n捕获-再捕获敏感性估计（非绝对覆盖）：{out['capture_recapture_sensitivity']}")
+    rec=out["reconciliation"]
+    L+=["","## 完整性对账","","| 对账项 | 数值 |","|---|---|"]
+    L+=[f"| {k} | {v} |" for k,v in rec.items()]
+    if out.get("warnings"):
+        L+=["","## 警告与不确定性",""]+[f"- {w}" for w in out["warnings"]]
+    L+=["","结论限定：以上为对该独立参考集的相对召回，不是全部相关文献的绝对覆盖。"]
+    return "\n".join(L)+"\n"
 
 def self_test():
     data = {"reference_set": {"provenance": "prior systematic review bibliography",
@@ -470,19 +744,53 @@ def self_test():
     assert len(conf["identifier_conflicts"])==1
     assert conf["hit_matrix"][0]["status"]=="missed"
     assert conf["miss_attribution"][0]["evidence_anchor"]["field"]=="records[0]"
+    # v5: aliases, multi-key dedup, near-miss, CI, strata, plan, saturation, report
+    v5=analyze({"reference_set":{"provenance":"p","independent":True,"items":[
+        {"ID":"A","DOI":"10.1/a","Title":"Alpha therapy trial","Year":2018,"language":"en"},
+        {"ID":"Adup","Title":"Alpha therapy trial"},
+        {"ID":"B","DOI":"10.1/b","Title":"Beta therapy outcomes in adults","Year":2023,
+         "language":"zh","query_terms_present":False,"synonym_present":True,
+         "synonym_term":"beta intervention","query_id":"Q2","field":"TI"}]},
+      "results":[{"ID":"S1","DOI":"10.1/a","Title":"Alpha therapy trial","database":"Crossref"},
+                 {"ID":"S2","Title":"Beta therapy outcome study in adults","database":"EuropePMC"}],
+      "query_terms":["beta therapy"],
+      "iterations":[{"iteration":1,"query":"q1","retrieved":[{"id":"S1","doi":"10.1/a","source":"Crossref"}]},
+                    {"iteration":2,"query":"q2","retrieved":[{"id":"S9","doi":"10.1/z","source":"EuropePMC"}]}]})
+    assert v5["coverage_before_supplementary"]["reference_total"]==2  # title-only dup caught
+    assert v5["coverage_before_supplementary"]["matched"]==1
+    assert v5["near_miss_reference_ids"]==["B"]
+    assert v5["miss_attribution"][0]["pinpoint"]["query_id"]=="Q2"
+    assert v5["coverage_ci95"]["k"]==1 and v5["coverage_ci95"]["ci95"][0]<0.5
+    assert v5["coverage_by_stratum"]["language"]["zh"]["coverage"]==0.0
+    plan=v5["supplementary_plan"]
+    assert plan[0]["reason_code"]=="terminology_mismatch"
+    assert '"beta intervention"' in plan[0]["query_template"]
+    assert v5["saturation_estimate"]["iteration_newly_matched"]==[1,0]
+    assert "饱和" in v5["saturation_estimate"]["assessment"]
+    assert v5["retrieved_reference_overlap"]["in_reference_set"]==1
+    md=render_report(v5)
+    assert "逐条命中矩阵" in md and "完整性对账" in md and "Wilson" in md
     print("OK coverage_gap self-test passed")
 
 if __name__ == "__main__":
     if "--self-test" in sys.argv:
         self_test()
     elif len(sys.argv) >= 2:
-        with open(sys.argv[1], encoding="utf-8") as f:
+        args = sys.argv[1:]
+        report_path = None
+        if "--report" in args:
+            i = args.index("--report"); report_path = args[i+1]
+            args = args[:i] + args[i+2:]
+        with open(args[0], encoding="utf-8") as f:
             out = analyze(json.load(f))
         text = json.dumps(out, ensure_ascii=False, indent=2)
-        if len(sys.argv) >= 3:
-            with open(sys.argv[2], "w", encoding="utf-8") as f:
+        if len(args) >= 2:
+            with open(args[1], "w", encoding="utf-8") as f:
                 f.write(text + "\n")
         else:
             print(text)
+        if report_path:
+            with open(report_path, "w", encoding="utf-8") as f:
+                f.write(render_report(out))
     else:
         print(__doc__); sys.exit(2)

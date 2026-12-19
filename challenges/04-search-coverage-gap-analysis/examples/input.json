@@ -6,7 +6,10 @@
       {
         "id": "G1",
         "doi": "10.1/a",
-        "title": "Alpha study"
+        "title": "Alpha study",
+        "year": 2019,
+        "language": "en",
+        "type": "article"
       },
       {
         "id": "G2",
@@ -19,7 +22,12 @@
           "field": "reference_set.records[1].indexed_in_searched_sources",
           "record_id": "G2",
           "value": false
-        }
+        },
+        "year": 2021,
+        "language": "zh",
+        "type": "article",
+        "source_checked": "PubMed",
+        "query_id": "Q1"
       },
       {
         "id": "G3",
@@ -33,7 +41,13 @@
           "field": "reference_set.records[2].synonym_present",
           "record_id": "G3",
           "value": true
-        }
+        },
+        "year": 2023,
+        "language": "en",
+        "type": "article",
+        "synonym_term": "gamma legacy term",
+        "query_id": "Q1",
+        "field": "TI"
       }
     ],
     "version": "demo-v1-frozen"
