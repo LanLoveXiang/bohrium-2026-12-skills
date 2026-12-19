@@ -17,4 +17,4 @@
 
 ## 脚本自检
 
-`python3 scripts/defensive_prevention_scan.py --self-test` 覆盖：三类预警命中、必要限定保留、干净文本零预警、含锚点句降为 exempted_candidates、限定叠加与段首退让、观察性设计因果越界（随机设计不触发）、边界清单缺项与字数范围判定。实跑通过（v2）。
+`python3 scripts/defensive_prevention_scan.py --self-test` 覆盖：三类预警命中、必要限定保留、干净文本零预警、含锚点句降为 exempted_candidates、限定叠加与段首退让、观察性设计因果越界（随机设计不触发）、边界清单缺项与字数范围判定、硬预警（空稿/未填标记/重复段/正文附表）与清单空格归一。实跑通过（v2）。

@@ -37,7 +37,7 @@
 3. 译后用脚本 term_usage 回填核查：同一 source_term 出现两种以上译法即 term_drift，逐段改回 approved 后复跑；术语一致率以 term_usage 为据写入 result，不凭印象声称一致。
 
 ## 判定阈值与处置
-- fidelity error（数字/引用/DOI/公式丢失、术语漂移、未译段）必须清零才可 completed；清不零的逐条进 human_confirm 并下调 status。
+- fidelity error（数字/引用/DOI/公式/标注丢失、术语漂移与禁用 variant、著者-年引用作者或年份丢失、未译段、缺 locator、非法 status、异源同译）必须清零才可 completed；清不零的逐条进 human_confirm 并下调 status。以上均为无歧义项，脚本直接判 error；否定/限定/关系哨兵等措辞类保持 warning，逐条回原文处置，防误伤合法译法。
 - warning（多出的数字/引用、单位异常、长度比异常）逐条处置：改译文或书面解释（如合法换算双写），处置记录定位到段号。
 - 长度比异常段必回查漏句/增译；回查结论（确为语言结构差异/已补译）逐段记录，不批量放行。
 

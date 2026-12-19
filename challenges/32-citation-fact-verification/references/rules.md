@@ -120,3 +120,10 @@
 
 ## 12. 误报控制清单（报 error/major 前逐项排除）
 口径差异（ITT vs PP、校正 vs 未校正）／四舍五入与有效数字／亚组与全样本标注在表注或脚注／补充材料已有说明／版本差异（预印本 vs 正式版数值更新）／定义差异（结局定义、时间窗起点）／图表为示意或对数轴。任一项能解释差异则降级为 minor/suggestion 并写明解释路径；排除过程写进 basis，复核者应能看到「为什么这不是口径问题」。
+
+## 13. 脚本硬校验补强（citation-rules-3.1）
+- 带引用主张必须填 support_verdict（四级）与 verification_level，缺失脚本拦截（不得只查引用存在性就交差）；无引用主张不得判 full/partial/none。claim_id 缺失/重复、主张原文缺失逐条拦截。
+- DOI 重复检测先归一（去 https://doi.org/、doi: 前缀、大小写），同一 DOI 两种写法也算重复著录。
+- numeric_checks：id 重复、values 非对象为 blocked；分母非正、分子为负判 fail；label 缺失（量名+单位+分母+时间窗）警告。
+- coverage：finding_count 缺失警告（须与台账对账）；状态 issue 却无问题类 finding、状态 pass 却有非 pass finding 均警告，状态与台账须自洽。
+- summary 镜像 findings 总数/类别/严重度计数、support_verdict_missing、verification_levels 分布，result.json 直接引用不手数。quote 超长（>160 字）警告：短引定位句。

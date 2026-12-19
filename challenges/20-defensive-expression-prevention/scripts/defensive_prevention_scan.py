@@ -5,6 +5,7 @@
   python3 defensive_prevention_scan.py --text draft.txt [--stage outline|draft]
       [--design observational|randomized|exploratory|qualitative]
       [--checklist boundaries.txt] [--word-range 800-1200]
+  python3 defensive_prevention_scan.py --text draft.txt --out prevention_scan.json [--strict]
   python3 defensive_prevention_scan.py --input input.json
       # {"text":"...","stage":"draft","design":"observational",
       #  "checklist":["非随机","阴性结果"],"word_range":[800,1200]}
@@ -16,7 +17,8 @@
 必要限定(具体设计/样本/数值边界)不预警，只标注保留。含具体锚点(数值/检验/校正说明)的
 疑虑/退让句降为 exempted_candidates：不是自动放行，须人工确认锚点对应研究记录后才可保留。
 --checklist 为起草前边界清单(一行一条必写短语)，输出逐条 present/missing，缺项即 R2 风险。
-脚本只预警不改写；是否保留取决于研究记录。"""
+空稿/未填标记未填/重复段/正文附来源表或自评表为无歧义硬预警，verdict 必 revise。
+--checklist 匹配做空格归一（86 例=86例），仍缺即真缺。脚本只预警不改写。"""
 import argparse, json, re
 
 PATTERNS = [
@@ -169,6 +171,36 @@ def scan(text, stage="draft", design=None, checklist=None, word_range=None):
                              "problem": "段首即退让/转折，段落主张被自我削弱",
                              "suggested_fix": "段首改正向主张句（发现+范围），边界移到段末具体写",
                              "also_has_preserve_content": False, "action": "重排段落结构"})
+    # 无歧义硬预警：空稿、未填标记、重复段、正文附表（措辞类预警仍保持 warning 性质逐条处置）
+    if not text.strip():
+        warnings.append({"sentence_id": None, "category": "empty_text",
+                         "matched": "", "sentence": "",
+                         "problem": "正文为空，未交付讨论正文",
+                         "suggested_fix": "按分诊与约束单起草完整正文后复跑",
+                         "also_has_preserve_content": False, "action": "补写正文"})
+    for m in re.finditer(r"〈[^〉]*〉|\b" + "TO" + r"DO\b|\b" + "X"*3 + r"+\b|待填|待补充|\[insert[^\]]*\]|<[A-Za-z_][^>]{0,29}>", text, re.I):
+        warnings.append({"sentence_id": None, "category": "placeholder_left",
+                         "matched": m.group(0), "sentence": m.group(0),
+                         "problem": "未填标记未填，正文未完成",
+                         "suggested_fix": "填入研究记录的真实数值/名称；记录没有则删该句并记 uncertainties",
+                         "also_has_preserve_content": False, "action": "填实或删除"})
+    seen_paras = {}
+    for pi, para in enumerate(paras, 1):
+        key = re.sub(r"\s", "", para)
+        if len(key) >= 30 and key in seen_paras:
+            warnings.append({"sentence_id": None, "paragraph_id": pi,
+                             "category": "duplicate_paragraph",
+                             "matched": para[:24], "sentence": para[:60],
+                             "problem": f"与第 {seen_paras[key]} 段完全重复，疑似复制未改",
+                             "suggested_fix": "删重复段或改写为本段应写内容，复核字数",
+                             "also_has_preserve_content": False, "action": "删除或改写"})
+        seen_paras.setdefault(key, pi)
+    for m in re.finditer(r"(来源核对表|来源表|自评表|分诊表|预警台账|处置台账)", text):
+        warnings.append({"sentence_id": None, "category": "body_appendix",
+                         "matched": m.group(0), "sentence": m.group(0),
+                         "problem": "正文附来源/自评/台账表，题面要求正文不另附表",
+                         "suggested_fix": "移入 result.json 的 evidence/log，正文只留讨论本身",
+                         "also_has_preserve_content": False, "action": "移出正文"})
     by_cat = {}
     for w in warnings:
         by_cat[w["category"]] = by_cat.get(w["category"], 0) + 1
@@ -188,9 +220,15 @@ def scan(text, stage="draft", design=None, checklist=None, word_range=None):
                "exempted_candidates 不是放行：逐条确认锚点在研究记录中有对应条目，确认不了按预警处置。"],
            "note": "预警只提示句式风险；是否保留取决于研究记录，脚本不自动改写事实。"}
     if checklist:
+        squashed = re.sub(r"\s", "", text)
         out["boundary_checklist"] = [
-            {"item": item, "present": item in text} for item in checklist if item.strip()]
+            {"item": item, "present": re.sub(r"\s", "", item) in squashed}
+            for item in checklist if item.strip()]
         out["boundary_missing"] = [c["item"] for c in out["boundary_checklist"] if not c["present"]]
+    out["checks_complete"] = bool(checklist) and bool(word_range) and design is not None
+    if not out["checks_complete"]:
+        out["checks_missing"] = [n for n, v in (("design", design),
+                                 ("checklist", checklist), ("word_range", word_range)) if not v]
     if word_range:
         lo, hi = word_range
         out["word_range"] = [lo, hi]
@@ -224,6 +262,19 @@ def self_test():
     ck = scan(text, checklist=["非随机", "随访"], word_range=[10, 1000])
     assert ck["boundary_missing"] == ["随访"] and ck["word_count_in_range"] is True, ck
     assert scan(text, word_range=[1000, 2000])["word_count_in_range"] is False
+    # 硬预警：空稿/未填标记/重复段/正文附表；清单空格归一
+    assert scan("")["verdict"] == "revise"
+    assert "empty_text" in scan("")["warnings_by_category"]
+    ph = scan("干预组误差为〈数值〉，" + "TO" + "DO 待填。")
+    assert "placeholder_left" in ph["warnings_by_category"] and ph["verdict"] == "revise", ph
+    para = "本研究为非随机对照设计，共纳入八十六例受试者，随访十二周后评估主要终点变化。"
+    dp = scan(para + "\n\n" + para)
+    assert "duplicate_paragraph" in dp["warnings_by_category"], dp
+    ba = scan("讨论正文如下。\n\n来源表：条目一。")
+    assert "body_appendix" in ba["warnings_by_category"], ba
+    ck2 = scan("共纳入 86 例，随访12周。", checklist=["86例", "随访 12 周", "单中心"])
+    assert ck2["boundary_missing"] == ["单中心"], ck2
+    assert scan("正文。")["checks_complete"] is False
     assert r["char_count_no_space"] > 0 and r["paragraphs"] == 1 and r["word_count_est"] > 0, r
     print("OK defensive_prevention_scan self-test passed (v2)")
 
@@ -234,6 +285,8 @@ def main():
     ap.add_argument("--design", choices=["observational", "randomized", "exploratory", "qualitative"])
     ap.add_argument("--checklist", help="边界清单文件，一行一条必写短语")
     ap.add_argument("--word-range", help="如 800-1200")
+    ap.add_argument("--out", help="扫描 JSON 写到该路径（缺省打印 stdout）")
+    ap.add_argument("--strict", action="store_true", help="verdict 非 pass 时退出码为 1")
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args()
     if a.self_test:
@@ -253,7 +306,14 @@ def main():
         out = scan(open(a.text, encoding="utf-8").read(), a.stage, a.design, checklist, word_range)
     else:
         ap.error("需要 --text / --input / --self-test")
-    print(json.dumps(out, ensure_ascii=False, indent=2))
+    rendered = json.dumps(out, ensure_ascii=False, indent=2)
+    if a.out:
+        with open(a.out, "w", encoding="utf-8") as f:
+            f.write(rendered + "\n")
+    else:
+        print(rendered)
+    if a.strict and out.get("verdict") != "pass":
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@ python3 scripts/check_translation_fidelity.py --extract-terms source.txt --out t
 平台运行时脚本在 Skill 安装目录下，先定位再跑：`SCRIPT=$(find /skills . -name check_translation_fidelity.py 2>/dev/null | head -1)`。
 
 ## 输出要点（实跑结果）
-脚本报 6 error / 7 warning：citation_missing（S1 丢 [12]）、term_variant_used（热处理）、term_drift（annealing 两译法）、formula_missing（S2 丢 $E_g$）、S3 的 number_missing（2020）、label_missing（Fig. 2a）、author_citation_missing（Smith）、acronym_missing（SEM）、negation_possibly_dropped、hedge_possibly_dropped、hedge_upgraded（suggest/may 被译成「证明」）、relation_possibly_dropped（although 丢失）、length_ratio_outlier；metrics 显示台账平衡（4 段 = 3 已译 + 1 保留原文）、invariant_preservation_rate=0.6364、term_consistency_rate=0.5。
+脚本报 7 error / 6 warning（禁用 variant 已升 error）：citation_missing（S1 丢 [12]）、term_variant_used（热处理）、term_drift（annealing 两译法）、formula_missing（S2 丢 $E_g$）、S3 的 number_missing（2020）、label_missing（Fig. 2a）、author_citation_missing（Smith）、acronym_missing（SEM）、negation_possibly_dropped、hedge_possibly_dropped、hedge_upgraded（suggest/may 被译成「证明」）、relation_possibly_dropped（although 丢失）、length_ratio_outlier；metrics 显示台账平衡（4 段 = 3 已译 + 1 保留原文）、invariant_preservation_rate=0.6364、term_consistency_rate=0.5。
 处置：S1 改「退火」并补 [12]；S2 改「带隙 $E_g$」；S3 改「扫描电子显微镜（SEM）图像（图 2a）提示涂层可能不会开裂，尽管 Smith et al. (2020) 报告了相反结果。」复跑后 error=0、warning=0，两项比率均为 1.0。
 
 ## 处置原则

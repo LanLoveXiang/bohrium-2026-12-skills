@@ -21,7 +21,7 @@ category: fact|citation_support|method|statistics|argument|norm
 import argparse, json, re, sys
 from collections import Counter, defaultdict
 
-RULES_VERSION = "citation-rules-3.0"
+RULES_VERSION = "citation-rules-3.1"
 EVIDENCE_RANK = {"expert_opinion":1,"in_vitro":2,"animal":3,"case_series":4,
                  "cross_sectional":5,"case_control":6,"cohort":7,"rct":8,"meta_analysis":9,"unknown":0}
 NON_HIERARCHY = {"primary_source","dataset","standard","not_applicable"}
@@ -57,7 +57,8 @@ def check_reference(ref):
     for f in ("key","authors","year","title"):
         if not ref.get(f): issues.append(f"missing_field:{f}")
     y = ref.get("year")
-    if y is not None and not (isinstance(y,int) and 1800 <= y <= 2100):
+    if y is not None and not (isinstance(y,int) and not isinstance(y,bool)
+                              and 1800 <= y <= 2100):
         issues.append(f"year_implausible:{y}")
     if ref.get("doi") and not DOI_RE.match(str(ref["doi"]).strip()):
         issues.append(f"doi_format_invalid:{ref['doi']}")
@@ -79,6 +80,8 @@ def check_reference(ref):
 def validate_findings(findings):
     errors, warnings, seen, seen_content = [], [], set(), set()
     for i, f in enumerate(findings or []):
+        if not isinstance(f, dict):
+            errors.append(f"finding_not_object:#{i}"); continue
         fid = f.get("finding_id") or f"#{i}"
         if fid in seen: errors.append(f"duplicate_finding_id:{fid}")
         seen.add(fid)
@@ -103,14 +106,17 @@ def validate_findings(findings):
         rev = str(f.get("revision") or "")
         if f.get("severity") in ("critical","major") and len(rev) < 12:
             warnings.append(f"revision_too_vague:{fid}(major以上须写具体改写/补证/删除动作)")
+        if len(str(f.get("quote") or "")) > 160:
+            warnings.append(f"quote_too_long:{fid}(原文片段应短引≤40字/词,长引文不便逐条回查)")
         content_key = (f.get("category"), str(f.get("locator") or "").strip(),
                        str(f.get("quote") or "").strip()[:80])
         if content_key in seen_content and content_key[1]:
             warnings.append(f"possible_duplicate_finding:{fid}(同类别+定位+原文)")
         seen_content.add(content_key)
-    by_cat = Counter(f.get("category") for f in findings or [])
-    by_type = Counter(f.get("finding_type") for f in findings or [])
-    by_sev = Counter(f.get("severity") for f in findings or [])
+    dict_findings = [f for f in findings or [] if isinstance(f, dict)]
+    by_cat = Counter(f.get("category") for f in dict_findings)
+    by_type = Counter(f.get("finding_type") for f in dict_findings)
+    by_sev = Counter(f.get("severity") for f in dict_findings)
     return {"findings_total": len(findings or []),
             "by_category": {c: by_cat.get(c, 0) for c in sorted(FINDING_CATEGORIES)},
             "by_type": {t: by_type.get(t, 0) for t in sorted(FINDING_TYPES)},
@@ -124,8 +130,10 @@ def validate_coverage(coverage, findings):
     if coverage is None:
         return {"status":"not_provided","errors":[],"warnings":["coverage未提供:正式审查须填六类覆盖矩阵"]}
     errors, warnings, seen = [], [], set()
-    by_cat = Counter(f.get("category") for f in findings or [])
+    by_cat = Counter(f.get("category") for f in findings or [] if isinstance(f, dict))
     for row in coverage:
+        if not isinstance(row, dict):
+            errors.append("coverage_row_not_object"); continue
         cat = row.get("category")
         if cat not in FINDING_CATEGORIES: errors.append(f"bad_coverage_category:{cat}"); continue
         if cat in seen: errors.append(f"duplicate_coverage_category:{cat}")
@@ -137,11 +145,18 @@ def validate_coverage(coverage, findings):
         if not row.get("sections"):
             warnings.append(f"coverage_sections_empty:{cat}(须写覆盖章节)")
         fc = row.get("finding_count")
-        if fc is not None and findings is not None and fc != by_cat.get(cat, 0):
+        if fc is None:
+            warnings.append(f"coverage_finding_count_missing:{cat}(须填条数与台账对账)")
+        elif findings is not None and fc != by_cat.get(cat, 0):
             errors.append(f"coverage_count_mismatch:{cat} 矩阵={fc} 台账={by_cat.get(cat,0)}")
-        if row.get("status") == "pass" and by_cat.get(cat, 0) and \
-           any(f.get("category")==cat and f.get("finding_type") not in ("pass",) for f in findings or []):
+        cat_types = [f.get("finding_type") for f in findings or []
+                     if isinstance(f, dict) and f.get("category") == cat]
+        if row.get("status") == "pass" and any(ft != "pass" for ft in cat_types):
             warnings.append(f"coverage_pass_but_has_issues:{cat}")
+        if row.get("status") == "issue" and not any(
+                ft in ("error", "insufficient_evidence", "norm_issue") for ft in cat_types):
+            warnings.append(f"coverage_issue_without_issue_findings:{cat}"
+                            "(状态 issue 却无问题类 finding,核对状态或补台账)")
     missing = sorted(FINDING_CATEGORIES - seen)
     if missing: errors.append(f"coverage_categories_missing:{','.join(missing)}")
     return {"status":"pass" if not errors else "blocked","errors":errors,"warnings":warnings,
@@ -151,11 +166,21 @@ def validate_numeric_checks(checks):
     """跨位置数值一致性 + 百分比复算。values 为同量在摘要/正文/表/图的值。"""
     if checks is None:
         return {"status":"not_provided","results":[],"warnings":["numeric_checks未提供:关键量须填表D机读版"]}
-    results, warnings = [], []
+    results, warnings, errors, seen_ids = [], [], [], set()
     for c in checks:
+        if not isinstance(c, dict):
+            errors.append("numeric_check_not_object"); continue
         cid = c.get("id") or c.get("label") or "?"
+        if cid in seen_ids: errors.append(f"duplicate_numeric_check_id:{cid}")
+        seen_ids.add(cid)
+        if not str(c.get("label") or "").strip():
+            warnings.append(f"numeric_check_no_label:{cid}(须写量名+单位+分母+时间窗)")
         issues = []
-        vals = {k: v for k, v in (c.get("values") or {}).items() if isinstance(v,(int,float))}
+        raw_vals = c.get("values") or {}
+        if not isinstance(raw_vals, dict):
+            errors.append(f"numeric_values_not_object:{cid}"); raw_vals = {}
+        vals = {k: v for k, v in raw_vals.items()
+                if isinstance(v,(int,float)) and not isinstance(v,bool)}
         if len(vals) >= 2:
             lo, hi = min(vals.values()), max(vals.values())
             tol = c.get("tolerance")
@@ -165,9 +190,14 @@ def validate_numeric_checks(checks):
                 issues.append(f"cross_location_mismatch:{cid} {vals} 差={hi-lo:.4g}>容差{tol:.4g}")
         num, den, rep = c.get("numerator"), c.get("denominator"), c.get("reported_percent")
         recomputed = None
-        if isinstance(num,(int,float)) and isinstance(den,(int,float)) and den:
+        def _is_num(x): return isinstance(x,(int,float)) and not isinstance(x,bool)
+        if _is_num(den) and den <= 0:
+            issues.append(f"denominator_nonpositive:{cid} 分母={den}")
+        if _is_num(num) and num < 0:
+            issues.append(f"numerator_negative:{cid} 分子={num}")
+        if _is_num(num) and _is_num(den) and den > 0:
             recomputed = round(100.0 * num / den, 4)
-            if isinstance(rep,(int,float)) and abs(recomputed - rep) > 0.1:
+            if _is_num(rep) and abs(recomputed - rep) > 0.1:
                 issues.append(f"percent_recompute_mismatch:{cid} 报告={rep}% 复算={recomputed}% ({num}/{den})")
             if num > den and c.get("percent_of_total", True):
                 issues.append(f"numerator_exceeds_denominator:{cid} {num}>{den}")
@@ -176,23 +206,28 @@ def validate_numeric_checks(checks):
         results.append({"id":cid,"label":c.get("label"),"values":vals,
                         "recomputed_percent":recomputed,"issues":issues,
                         "verdict":"fail" if issues else "pass"})
-    return {"status":"pass" if all(r["verdict"]=="pass" for r in results) else "issues_found",
-            "results":results,"warnings":warnings}
+    return {"status":"blocked" if errors else
+            ("pass" if all(r["verdict"]=="pass" for r in results) else "issues_found"),
+            "results":results,"warnings":warnings,"errors":errors}
 
 def validate_unverifiable(items, claims):
     if items is None:
         return {"status":"not_provided","warnings":["unverifiable未提供:无法核实项须登记(无则填空数组)"]}
     errors, seen = [], set()
     for it in items:
+        if not isinstance(it, dict):
+            errors.append("unverifiable_not_object"); continue
         iid = it.get("item_id") or "?"
         if iid in seen: errors.append(f"duplicate_unverifiable_id:{iid}")
         seen.add(iid)
         for f in ("locator","what_missing","disposition"):
             if not str(it.get(f) or "").strip(): errors.append(f"unverifiable_missing_{f}:{iid}")
-        if not it.get("attempts"):
+        attempts = it.get("attempts")
+        if not isinstance(attempts, list) or not any(str(a).strip() for a in attempts):
             errors.append(f"unverifiable_no_attempts:{iid}(须记已尝试路径,证明非未查)")
     # support=unjudgeable 的主张必须在登记表中出现(按 claim_id 或 item_id 引用)
-    registered = {str(it.get("claim_id") or it.get("item_id")) for it in items}
+    registered = {str(it.get("claim_id") or it.get("item_id"))
+                  for it in items if isinstance(it, dict)}
     for cl in claims or []:
         if cl.get("support_verdict") == "unjudgeable" and str(cl.get("id")) not in registered:
             errors.append(f"unjudgeable_not_registered:{cl.get('id')}")
@@ -223,7 +258,12 @@ def support_issues(cl):
     return issues
 
 def verify(data):
-    claims, refs = data.get("claims",[]), data.get("references",[])
+    if not isinstance(data, dict):
+        data = {}
+    claims = data.get("claims") if isinstance(data.get("claims"), list) else []
+    refs = [r for r in data.get("references", []) if isinstance(r, dict)] \
+        if isinstance(data.get("references"), list) else []
+    claims = [c for c in claims if isinstance(c, dict)]
     ref_by_key, findings = {}, []
     for r in refs:
         k = r.get("key")
@@ -233,7 +273,12 @@ def verify(data):
             findings.append({"type":"reference_format","key":k,"detail":iss,
                              "severity":"error" if iss.startswith(("missing","source_retracted")) else "warning"})
     # 元数据一致性:同 DOI、同题名重复著录、同作者同年歧义
-    for doi,c in Counter(str(r["doi"]).lower() for r in refs if r.get("doi")).items():
+    def _norm_doi(d):
+        s = str(d).strip().lower()
+        for pre in ("https://doi.org/", "http://doi.org/", "doi:"):
+            if s.startswith(pre): s = s[len(pre):]
+        return s
+    for doi,c in Counter(_norm_doi(r["doi"]) for r in refs if r.get("doi")).items():
         if c>1: findings.append({"type":"duplicate_doi","doi":doi,"count":c,"severity":"warning"})
     title_groups = defaultdict(list)
     for r in refs:
@@ -252,11 +297,30 @@ def verify(data):
                              "detail":"同作者同年多篇,正文引用须带a/b后缀消歧"})
     cited, claim_results = set(), []
     ref_claim_count = Counter()
+    seen_claim_ids = Counter(str(cl.get("id")) for cl in claims if cl.get("id"))
     for cl in claims:
         keys = cl.get("citation_keys") or []
+        if not isinstance(keys, list):
+            keys = [keys]
         cited.update(keys); ref_claim_count.update(keys)
         issues, best = [], 0
+        if not cl.get("id"):
+            issues.append("claim_id_missing:主张须编号(C1..Cn)供表C/台账回指")
+        elif seen_claim_ids[str(cl["id"])] > 1:
+            issues.append(f"duplicate_claim_id:{cl['id']}")
+        if not str(cl.get("text") or "").strip():
+            issues.append("claim_text_missing:主张须登记原文")
         if not keys: issues.append("no_citation:主张无引用支撑")
+        # 表C完整性:带引用主张必须有支持判定与核查层级;无引用不得判支持
+        if keys and not cl.get("support_verdict"):
+            issues.append("support_verdict_missing:带引用主张须填四级支持判定"
+                          "(full/partial/none/unjudgeable),不得只查存在性")
+        if keys and not cl.get("verification_level"):
+            issues.append("verification_level_missing:须声明核查层级"
+                          "(fulltext/abstract/intext_only/not_checked)")
+        if not keys and cl.get("support_verdict") in ("full", "partial", "none"):
+            issues.append("support_judged_without_citation:无引用主张不得判支持/不支持,"
+                          "改记无引用并登记待补证")
         if not str(cl.get("locator") or "").strip():
             issues.append("claim_locator_missing:主张须有定位串(章节+段/页/表图号)")
         if cl.get("claim_type") == "numeric" and not cl.get("numbers"):
@@ -283,7 +347,7 @@ def verify(data):
             if best == 0: issues.append("evidence_level_unknown:无法判定强度是否匹配，须人工核原文")
             elif best < REQUIRED[strength]:
                 issues.append(f"strength_exceeds_evidence:主张={strength}需≥{REQUIRED[strength]}级，最高证据={best}级")
-        text = cl.get("text","")
+        text = str(cl.get("text") or "")
         if any(w in text for w in STRONG_WORDS) and strength in ("association","descriptive","speculative"):
             issues.append("wording_stronger_than_declared_strength:正文含强因果词但标注强度较低")
         if strength in ("causal","efficacy") and any(w in text for w in HEDGE_WORDS) and not any(w in text for w in STRONG_WORDS):
@@ -306,7 +370,8 @@ def verify(data):
             issues.append(f"support_{cl['support_verdict']}:支持判定为{'部分支持,须按超出维度改写' if cl['support_verdict']=='partial' else '无法判定,已登记待复核'}")
         verdict = "fail" if any(s in i for i in issues for s in
                     ("not_found","no_citation","exceeds_evidence","cites_retracted",
-                     "support_full_but","support_judged_without","support_none")) \
+                     "support_full_but","support_judged_without","support_none",
+                     "duplicate_claim_id")) \
                   else ("review" if issues else "pass")
         claim_results.append({"claim_id":cl.get("id"),"verdict":verdict,"issues":issues,
                               "best_evidence_rank":best,"citation_keys":keys,
@@ -327,7 +392,18 @@ def verify(data):
         findings.append({"type":"orphan_reference","key":k,"severity":"warning",
                          "detail":"参考文献未被任何主张引用"})
     fv = validate_findings(data.get("findings"))
+    cov_v = validate_coverage(data.get("coverage"), data.get("findings"))
     summary = {"claims_total":len(claims),
+               "support_verdict_missing":sum(
+                   1 for c in claim_results
+                   if any("support_verdict_missing" in i for i in c["issues"])),
+               "verification_levels":dict(Counter(
+                   c["verification_level"] for c in claim_results
+                   if c["verification_level"])),
+               "findings_total":fv["findings_total"],
+               "findings_by_category":fv["by_category"],
+               "findings_by_severity":fv["by_severity"],
+               "categories_missing":fv["categories_missing"],
                "pass":sum(c["verdict"]=="pass" for c in claim_results),
                "review":sum(c["verdict"]=="review" for c in claim_results),
                "fail":sum(c["verdict"]=="fail" for c in claim_results),
@@ -336,7 +412,7 @@ def verify(data):
     return {"rules_version":RULES_VERSION,"summary":summary,
             "claim_results":claim_results,"reference_findings":findings,
             "findings_validation":fv,
-            "coverage_validation":validate_coverage(data.get("coverage"), data.get("findings")),
+            "coverage_validation":cov_v,
             "numeric_validation":validate_numeric_checks(data.get("numeric_checks")),
             "unverifiable_validation":validate_unverifiable(data.get("unverifiable"), claims),
             "note":"存在性仅核对输入材料内部一致性；文献是否真实存在、原文是否支持主张，须查原文并记入 evidence，未查者不得写成已核实。"}
@@ -358,7 +434,9 @@ def self_test():
     assert r["summary"]["orphan_references"] == ["orphan2019"]
     assert any(f["type"]=="reference_format" for f in r["reference_findings"])
     nh = verify({"claims":[{"id":"C9","text":"该常数取值为 3.1 (Data, 2022)。","locator":"§Methods ¶1",
-                            "citation_keys":["ds2022"],"strength":"descriptive"}],
+                            "citation_keys":["ds2022"],"strength":"descriptive",
+                            "support_verdict":"full","verification_level":"fulltext",
+                            "source_quote":"constant = 3.1"}],
                  "references":[{"key":"ds2022","authors":"Data Team","year":2022,
                                 "title":"Dataset","venue":"Repo","evidence_level":"dataset"}]})
     assert nh["claim_results"][0]["verdict"] == "pass", nh
@@ -419,6 +497,33 @@ def self_test():
         "exceeded_dimensions":["population"],"verification_level":"abstract","source_quote":"pathway activated in mice"}],
         "references":[{"key":"chen2019","authors":"Chen C","year":2019,"title":"Mech","venue":"J","evidence_level":"animal"}]})
     assert anim["claim_results"][0]["verdict"] == "review", anim["claim_results"]
+    # citation-rules-3.1:带引用缺支持判定/核查层级、重复 claim_id、无引用判支持、DOI 前缀归一
+    miss = verify({"claims":[
+        {"id":"X1","text":"a (Li, 2021)","locator":"§1","citation_keys":["li2021"],
+         "strength":"descriptive"},
+        {"id":"X1","text":"b","locator":"§2","citation_keys":[],
+         "strength":"descriptive","support_verdict":"full"}],
+        "references":[data["references"][0],
+                      dict(data["references"][0], key="li2021b",
+                           doi="https://doi.org/10.1000/XYZ123")]})
+    xi = [i for c in miss["claim_results"] for i in c["issues"]]
+    assert any("support_verdict_missing" in i for i in xi), xi
+    assert any("verification_level_missing" in i for i in xi), xi
+    assert any("duplicate_claim_id" in i for i in xi), xi
+    assert any("support_judged_without_citation" in i for i in xi), xi
+    assert miss["summary"]["support_verdict_missing"] == 1
+    assert any(f["type"] == "duplicate_doi" for f in miss["reference_findings"])
+    # 数值校验:分母非正/重复 id 拦截;覆盖状态与台账不一致警告
+    nv2 = validate_numeric_checks([
+        {"id":"N1","label":"占比","numerator":5,"denominator":0},
+        {"id":"N1","label":"占比2","values":{"body":3}}])
+    assert nv2["status"] == "blocked" and nv2["results"][0]["verdict"] == "fail", nv2
+    cov2 = validate_coverage(
+        [dict(c, status="issue", finding_count=(1 if c["category"]=="statistics" else 0))
+         for c in cov], good)
+    assert any("coverage_issue_without_issue_findings" in w
+               for w in cov2["warnings"]), cov2
+    assert verify({"claims":"bad","references":42})["summary"]["claims_total"] == 0
     print("OK citation_check self-test passed")
 
 if __name__ == "__main__":

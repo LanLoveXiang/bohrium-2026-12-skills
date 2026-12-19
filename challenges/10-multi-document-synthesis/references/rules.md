@@ -38,7 +38,7 @@
 | 局限 | 作者自述局限 | 只记原文自述，不替作者推断 |
 
 ## 可比性门清单（定量合成前逐项过）
-任务相同？指标定义相同？单位可换算？材料/对象同类？关键条件（预算、剂量、时长）在可比范围？任一为否→该组只并列呈现、列入不可比清单并写明不可比原因；可比子集内才允许排序/汇总，并声明子集范围。
+任务相同？指标定义相同？单位可换算？材料/对象同类？关键条件（预算、剂量、时长）在可比范围？任一为否→该格标 `comparable:false`+`comparability_note`（点名差在哪项），脚本排除出数值分歧判定并生成不可比清单，只并列呈现；可比子集内才允许排序/汇总，并声明子集范围。无单位数值同样不进定量比较。
 
 ## 异常处置表
 | 情形 | 处置 |
@@ -56,4 +56,4 @@
 全部文档（盘点清单↔矩阵列，排除有理由）、全部字段组（对象/数据/方法/条件/指标/结论/局限↔矩阵行或未报告/不可比清单）、workorder 全部比较维度（↔矩阵行或未报告/不可比清单）三项逐一对账，任一落空即补行或显式登记，不留「没提就是没有」。核对结果一页写入 synthesis.md 末尾。
 
 ## 脚本硬校验（validation）
-输入随附 `field_dictionary`（字符串列表、`{field, group}` 列表或字段→定义对象），主张以 `field` 引用：引用字典外字段、字典字段重复为 error；字典字段无主张行、主张未标 field、未提供字典为 warning（无行字段须补行或进未报告/不可比清单）。单元格来源定位：position 的 `source_document_id` 与 doc_id 不一致为 error（张冠李戴）；非 not_addressed 格须有 paragraph_id 或页/表/图定位（二者皆缺为 error）。报告 `validation {ok, errors, warnings, checks, cell_location_coverage}` 汇总单元格计数闭合（格数=文档×主张、每行覆盖全部文档、coverage+inferred_missing=主张数）、每格来源标注与已述格定位覆盖；error 逐条回原文修正复跑，不改报告本身。
+输入随附 `field_dictionary`（字符串列表、`{field, group}` 列表或字段→定义对象），主张以 `field` 引用：引用字典外字段、已给字典但主张未标 field、字典字段重复为 error；字典字段无主张行、字段缺 group、未提供字典为 warning（无行字段须补行或进未报告/不可比清单）。单元格来源定位：position 的 `source_document_id` 与 doc_id 不一致为 error（张冠李戴）；非 not_addressed 格须有 paragraph_id 或页/表/图定位（二者皆缺为 error）。报告 `validation {ok, errors, warnings, checks, cell_location_coverage}` 汇总单元格计数闭合（格数=文档×主张、每行覆盖全部文档、coverage+inferred_missing=主张数）、每格来源标注与已述格定位覆盖；error 逐条回原文修正复跑，不改报告本身。报告另含 `summary`（consensus=≥2 篇全支持、disputed=有冲突记录、gap=已述≤1 篇、field_groups 字段组覆盖）与 `noncomparable` 清单，整合报告与 result.json 直接引用脚本汇总，不手数。Markdown 矩阵含字段列、整合概览、冲突细节与不可比清单。

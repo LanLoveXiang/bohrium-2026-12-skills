@@ -11,7 +11,9 @@ Stdlib only. Input JSON schema:
                              "stance": "support|oppose|mixed|not_addressed",
                              "value": num, "unit": str,
                              "locator": "p.3, Table 2", "quote": str,
-                             "conditions": str}]}]
+                             "conditions": str,
+                             "comparable": false,        // 可比性门判定不可比时填,数值不进分歧比较
+                             "comparability_note": str}]}]  // 不可比原因(任务/指标/单位/材料/预算等)
 }
 Outputs JSON report (matrix + conflicts + coverage) to stdout or --out,
 and optionally a Markdown matrix via --md.
@@ -36,7 +38,15 @@ def build(doc):
         return {"ok": False, "issues": [issue("error", "not_object", "$", "输入必须是 JSON 对象")],
                 "matrix": [], "conflicts": [], "coverage": {}}
     documents = doc.get("documents") or []
-    doc_ids = [str(d.get("id")) for d in documents if isinstance(d, dict) and d.get("id")]
+    if not isinstance(documents, list):
+        issues.append(issue("error", "documents_not_list", "$.documents",
+                            "documents 必须是数组")); documents = []
+    doc_ids = []
+    for d in documents:
+        if not isinstance(d, dict) or not str(d.get("id") or "").strip():
+            issues.append(issue("error", "document_no_id", "$.documents",
+                                f"文档条目缺 id: {d!r}")); continue
+        doc_ids.append(str(d["id"]))
     if len(documents) < 2:
         issues.append(issue("error", "too_few_documents", "$.documents",
                             "多文档整合至少需要 2 篇文档"))
@@ -45,13 +55,16 @@ def build(doc):
             issues.append(issue("error", "duplicate_document", "$.documents",
                                 f"文档 id 重复: {did}"))
     tol = doc.get("numeric_tolerance", 0.05)
-    if not isinstance(tol, (int, float)) or tol < 0:
+    if isinstance(tol, bool) or not isinstance(tol, (int, float)) or tol < 0:
         issues.append(issue("error", "bad_tolerance", "$.numeric_tolerance",
                             f"numeric_tolerance 无效: {tol!r}")); tol = 0.05
+    elif tol >= 1:
+        issues.append(issue("warning", "tolerance_large", "$.numeric_tolerance",
+                            f"numeric_tolerance={tol} ≥100%:数值分歧几乎永不触发,确认阈值口径"))
 
     # 字段字典一致性:可选 field_dictionary(字符串列表/{field,group} 列表/字段->定义 对象);
     # 主张以 field 引用字典字段,引用不存在=error,字典字段无主张行=warning(须在未报告/不可比清单交代)
-    dict_fields = []
+    dict_fields, dict_groups = [], {}
     raw_dict = doc.get("field_dictionary")
     if raw_dict is None:
         issues.append(issue("warning", "no_field_dictionary", "$.field_dictionary",
@@ -65,6 +78,14 @@ def build(doc):
                 e.get("field") or e.get("name") or e.get("id")) if isinstance(e, dict) else None
             if name:
                 dict_fields.append(str(name))
+                grp = e.get("group") if isinstance(e, dict) else None
+                if grp:
+                    dict_groups.setdefault(str(grp), []).append(str(name))
+                elif isinstance(e, dict):
+                    issues.append(issue("warning", "field_no_group",
+                                        "$.field_dictionary",
+                                        f"字段 {name} 缺 group(对象/数据/方法/条件/指标/结论/局限):"
+                                        "字段组覆盖无法机检"))
             else:
                 issues.append(issue("error", "bad_field_dictionary_entry",
                                     "$.field_dictionary", f"字段字典条目无法识别: {e!r}"))
@@ -78,9 +99,13 @@ def build(doc):
     dict_field_set = set(dict_fields)
 
     claims = doc.get("claims") or []
+    if not isinstance(claims, list):
+        issues.append(issue("error", "claims_not_list", "$.claims",
+                            "claims 必须是数组")); claims = []
     if not claims:
         issues.append(issue("error", "no_claims", "$.claims", "无主张条目"))
     matrix, coverage = [], {d: Counter() for d in doc_ids}
+    noncomparable, seen_statements = [], {}
     seen_claims = Counter()
     for ci, claim in enumerate(claims):
         loc = f"claims[{ci}]"
@@ -88,15 +113,22 @@ def build(doc):
             issues.append(issue("error", "claim_not_object", loc, "主张条目不是对象")); continue
         cid = claim.get("claim_id") or loc
         seen_claims[str(cid)] += 1
-        if not (claim.get("statement") or "").strip():
+        if not isinstance(claim.get("statement"), str) or not claim["statement"].strip():
             issues.append(issue("error", "claim_no_statement", str(cid), "主张缺 statement"))
-        if not (claim.get("topic") or "").strip():
+        else:
+            norm_stmt = "".join(claim["statement"].split()).lower()
+            if norm_stmt in seen_statements:
+                issues.append(issue("warning", "possible_duplicate_claim", str(cid),
+                                    f"statement 与 {seen_statements[norm_stmt]} 相同:确认是否重复登记同一主张"))
+            seen_statements.setdefault(norm_stmt, str(cid))
+        if not isinstance(claim.get("topic"), str) or not claim["topic"].strip():
             issues.append(issue("warning", "claim_no_topic", str(cid), "主张缺 topic，无法按主题归组"))
         field = claim.get("field")
         if dict_field_set:
             if field is None:
-                issues.append(issue("warning", "claim_no_field", str(cid),
-                                    "主张未标注 field:无法核对它对应字段字典哪一行"))
+                issues.append(issue("error", "claim_no_field", str(cid),
+                                    "已给字段字典但主张未标注 field:无法核对它对应字典哪一行,"
+                                    "补 field 后复跑"))
             elif str(field) not in dict_field_set:
                 issues.append(issue("error", "unknown_field", str(cid),
                                     f"主张 field={field!r} 不在字段字典中:先冻结字典再抽取,"
@@ -104,6 +136,9 @@ def build(doc):
         row = {"claim_id": cid, "topic": claim.get("topic"), "field": field,
                "statement": claim.get("statement"), "cells": {}}
         positions = claim.get("positions") or []
+        if not isinstance(positions, list):
+            issues.append(issue("error", "positions_not_list", str(cid),
+                                "positions 必须是数组")); positions = []
         seen_docs = Counter()
         numeric = []   # (doc_id, value, unit, conditions)
         stances = defaultdict(list)
@@ -127,12 +162,15 @@ def build(doc):
                 issues.append(issue("error", "cell_source_mismatch", str(cid),
                                     f"单元格 doc_id={did} 却标注 source_document_id={src}:"
                                     "取值必须来自它标注的那篇,先核对再交付"))
-            if pos.get("value") is not None and not isinstance(pos["value"], (int, float)):
+            if isinstance(pos.get("value"), bool):
+                issues.append(issue("error", "value_is_bool", str(cid),
+                                    f"{did} value 为布尔值:数值格须填实测数值,布尔判定放 stance/quote"))
+            elif pos.get("value") is not None and not isinstance(pos["value"], (int, float)):
                 issues.append(issue("warning", "value_not_numeric", str(cid),
                                     f"{did} value 非数值 {pos['value']!r}:定量比较只认数值,"
                                     "文本取值请放 quote/conditions"))
             # 轻量警告:数值/条件完整性(只警告不改值)
-            if isinstance(pos.get("value"), (int, float)):
+            if isinstance(pos.get("value"), (int, float)) and not isinstance(pos.get("value"), bool):
                 if stance == "not_addressed":
                     issues.append(issue("warning", "not_addressed_with_value", str(cid),
                                         f"{did} 标 not_addressed 却带数值 {pos['value']}:"
@@ -153,16 +191,37 @@ def build(doc):
                     issues.append(issue("error", "position_no_locator", str(cid),
                                         f"{did} 对该主张的立场缺定位（paragraph_id 或页/表/图），"
                                         "不可核验;材料未给 paragraph_id 时填页/表定位,不得编造"))
-                if not (pos.get("quote") or "").strip():
+                if not str(pos.get("quote") or "").strip():
                     issues.append(issue("warning", "position_no_quote", str(cid),
                                         f"{did} 立场缺原文摘录，复核时需回原文"))
+                elif len(str(pos["quote"])) > 300:
+                    issues.append(issue("warning", "quote_too_long", str(cid),
+                                        f"{did} quote 超 300 字:原文片段应短引定位句,长引文不便逐格核对"))
+            elif str(pos.get("quote") or "").strip() or str(pos.get("locator") or "").strip():
+                issues.append(issue("warning", "not_addressed_with_evidence", str(cid),
+                                    f"{did} 标 not_addressed 却带定位/摘录:确认是真未涉及还是漏登记立场"))
             row["cells"][did] = {"stance": stance, "value": pos.get("value"),
                                  "unit": pos.get("unit"), "conditions": pos.get("conditions"),
                                  "source_document_id": did,
                                  "paragraph_id": pos.get("paragraph_id"),
                                  "locator": pos.get("locator"),
-                                 "quote": pos.get("quote")}
-            if stance != "not_addressed" and isinstance(pos.get("value"), (int, float)):
+                                 "quote": pos.get("quote"),
+                                 "comparable": pos.get("comparable") is not False}
+            if pos.get("comparable") is False:
+                noncomparable.append({
+                    "claim_id": cid, "doc_id": did,
+                    "reason": pos.get("comparability_note") or pos.get("conditions")
+                              or "未写不可比原因",
+                    "value": pos.get("value"), "unit": pos.get("unit")})
+                if not str(pos.get("comparability_note") or "").strip():
+                    issues.append(issue("warning", "noncomparable_no_reason", str(cid),
+                                        f"{did} 标 comparable=false 却未写 comparability_note:"
+                                        "不可比须点名差在哪项条件"))
+            # 定量比较只认:已述+可比+数值+带单位(无单位/不可比只并列呈现,不进分歧判定)
+            if stance != "not_addressed" and pos.get("comparable") is not False \
+                    and isinstance(pos.get("value"), (int, float)) \
+                    and not isinstance(pos.get("value"), bool) \
+                    and str(pos.get("unit") or "").strip():
                 numeric.append((did, pos["value"], pos.get("unit"), pos.get("conditions")))
         for did, n in seen_docs.items():
             if n > 1:
@@ -244,7 +303,28 @@ def build(doc):
                       "addressed_cells": len(addressed), "located_cells": len(located),
                       "inferred_missing_cells":
                           sum(1 for c in cells if c.get("inferred_missing"))}}
+    # 共识/分歧/缺口汇总(脚本算,整合报告与 result.json 直接引用,防手数不一致):
+    # 共识=≥2 篇已述且全 support;分歧=有冲突记录;缺口=已述 ≤1 篇(证据不足,不下结论)
+    conflict_ids = {c["claim_id"] for c in conflicts}
+    consensus, disputed, gaps = [], [], []
+    for row in matrix:
+        addressed_stances = [c["stance"] for c in row["cells"].values()
+                             if c["stance"] != "not_addressed"
+                             and not c.get("inferred_missing")]
+        if row["claim_id"] in conflict_ids:
+            disputed.append(row["claim_id"])
+        elif len(addressed_stances) >= 2 and all(s == "support" for s in addressed_stances):
+            consensus.append(row["claim_id"])
+        elif len(addressed_stances) <= 1:
+            gaps.append(row["claim_id"])
+    summary = {"consensus_claims": consensus, "disputed_claims": disputed,
+               "gap_claims": gaps,
+               "stance_counts": {d: dict(coverage[d]) for d in doc_ids},
+               "noncomparable_cells": len(noncomparable),
+               "field_groups": dict_groups,
+               "fields_without_row": [n for n in dict_fields if n not in used_fields]}
     return {"ok": not errors, "documents": doc_ids, "validation": validation,
+            "summary": summary, "noncomparable": noncomparable,
             "counts": {"documents": len(doc_ids), "claims": len(matrix),
                        "conflicts": len(conflicts),
                        "errors": len(errors), "warnings": len(issues) - len(errors)},
@@ -273,17 +353,35 @@ def _cell_text(c, doc_id):
 def to_markdown(report):
     docs = report["documents"]
     lines = ["单元格五段格式：值（单位）｜条件｜source_document_id｜paragraph_id/定位｜原文片段", "",
-             "| 主张 | 主题 | " + " | ".join(docs) + " |",
-             "|---|---|" + "---|" * len(docs)]
+             "| 主张 | 字段 | 主题 | " + " | ".join(docs) + " |",
+             "|---|---|---|" + "---|" * len(docs)]
     for row in report["matrix"]:
         cells = [_cell_text(row["cells"].get(d, {}), d) for d in docs]
         stmt = (row.get("statement") or "").replace("|", "／")
-        lines.append(f"| {row['claim_id']}: {stmt} | {row.get('topic') or ''} | "
-                     + " | ".join(cells) + " |")
+        lines.append(f"| {row['claim_id']}: {stmt} | {row.get('field') or ''} | "
+                     f"{row.get('topic') or ''} | " + " | ".join(cells) + " |")
+    s = report.get("summary") or {}
+    lines += ["", "## 整合概览（脚本汇总）", "",
+              f"- 共识（≥2 篇已述且全支持）: {', '.join(map(str, s.get('consensus_claims', []))) or '无'}",
+              f"- 分歧（有冲突记录，逐条归因见下）: {', '.join(map(str, s.get('disputed_claims', []))) or '无'}",
+              f"- 缺口（已述 ≤1 篇，不下结论）: {', '.join(map(str, s.get('gap_claims', []))) or '无'}"]
     if report["conflicts"]:
         lines += ["", "## 冲突清单", ""]
         for c in report["conflicts"]:
-            lines.append(f"- {c['claim_id']} [{c['type']}] {c['note']}")
+            detail = ""
+            if c["type"] == "stance_conflict":
+                detail = f" 支持={c['support']} 反对={c['oppose']} 混合={c['mixed']}"
+            elif c["type"] == "numeric_divergence":
+                detail = (f" min={c['min']['doc_id']}:{c['min']['value']}"
+                          f" max={c['max']['doc_id']}:{c['max']['value']}"
+                          f" 相对差={c['relative_difference']} 阈值={c['tolerance']}")
+            elif c["type"] == "unit_mismatch":
+                detail = f" 单位={c['units']}"
+            lines.append(f"- {c['claim_id']} [{c['type']}]{detail} {c['note']}")
+    if report.get("noncomparable"):
+        lines += ["", "## 不可比清单（只并列呈现，未进定量比较）", ""]
+        for nc in report["noncomparable"]:
+            lines.append(f"- {nc['claim_id']} / {nc['doc_id']}: {nc['reason']}")
     return "\n".join(lines) + "\n"
 
 
@@ -361,6 +459,44 @@ def self_test():
                                "quote": "q"},
                               {"doc_id": "D2", "stance": "not_addressed"}]}]}
     assert build(ok_doc)["validation"]["ok"]
+    # 可比性门机检:comparable=false 的数值不进分歧判定,进不可比清单;无单位数值同样不进
+    comp_doc = {"documents": [{"id": "D1"}, {"id": "D2"}, {"id": "D3"}],
+                "field_dictionary": [{"field": "yield", "group": "结论"}],
+                "claims": [{"claim_id": "C1", "topic": "t", "field": "yield",
+                            "statement": "s",
+                            "positions": [
+                                {"doc_id": "D1", "stance": "support", "value": 90,
+                                 "unit": "%", "conditions": "c", "locator": "p.1",
+                                 "quote": "q"},
+                                {"doc_id": "D2", "stance": "support", "value": 10,
+                                 "unit": "%", "conditions": "c2", "locator": "p.2",
+                                 "quote": "q", "comparable": False,
+                                 "comparability_note": "污染物不同"},
+                                {"doc_id": "D3", "stance": "support", "value": 91,
+                                 "unit": "%", "conditions": "c", "locator": "p.3",
+                                 "quote": "q"}]}]}
+    cr = build(comp_doc)
+    assert not any(c["type"] == "numeric_divergence" for c in cr["conflicts"]), cr["conflicts"]
+    assert cr["noncomparable"][0]["doc_id"] == "D2"
+    assert cr["summary"]["consensus_claims"] == ["C1"], cr["summary"]
+    assert cr["summary"]["field_groups"] == {"结论": ["yield"]}
+    assert "不可比清单" in to_markdown(cr) and "整合概览" in to_markdown(cr)
+    # 已给字典但主张无 field = error;布尔 value = error;类型守卫不崩
+    nofield = build({"documents": [{"id": "D1"}, {"id": "D2"}],
+                     "field_dictionary": ["yield"],
+                     "claims": [{"claim_id": "C1", "topic": "t", "statement": "s",
+                                 "positions": [{"doc_id": "D1", "stance": "support",
+                                                "value": True, "locator": "p.1",
+                                                "quote": "q"},
+                                               {"doc_id": "D2",
+                                                "stance": "not_addressed"}]}]})
+    nfcodes = {i["code"] for i in nofield["issues"]}
+    assert {"claim_no_field", "value_is_bool"} <= nfcodes, nfcodes
+    assert not nofield["validation"]["ok"]
+    assert build({"documents": "x", "claims": "y"})["ok"] is False
+    assert build({"documents": [{"title": "no id"}, {"id": "D2"}],
+                  "claims": [{"claim_id": "C1", "statement": "s",
+                              "positions": "z"}]})["ok"] is False
     print("self-test OK: build_alignment_matrix")
 
 

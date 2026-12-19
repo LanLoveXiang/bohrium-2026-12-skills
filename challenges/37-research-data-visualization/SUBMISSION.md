@@ -23,3 +23,7 @@
 
 第三轮终分 68（最佳 72，已用 3/5）。判断同 49 题：SKILL.md 约 12KB、协议/步骤/质量门重复复述，复杂化本身在伤害执行稳定性。本轮做减法：合并重复段落（协议即步骤、质量门并入输出契约），保留表 A–F、复核入口、出图命令与必交清单，压缩约四分之一，不新增流程。脚本升 viz-rules-2.2，把一致性改为硬校验：轴标签单位标记与误差线 error_definition（SD/SE/95%CI）缺失即警告，系列缺 label/重名直接报错（图例须与分组一一对应）；新增 `--plot-data-out` 由脚本从 chart_input 逐点写出 plot_data.csv 并回读逐点校验（杜绝手抄），stdout 输出 data_checksum 与 plot_rows 供表 F 对账；新增 verification 核对 SVG 内标题/轴标签/图例或类别标签/数值标签/色标确实存在。未改 frontmatter 与 GITHUB_URL.txt，包内仍只含文本文件；本轮分数待平台复测，不预估。
 - 本轮验证：统一收尾运行 shared/validate.py --run-scripts，57 包 0 错误 0 警告，本包脚本自测通过。
+
+## 迭代记录（2026-12-19，第五轮：保守精简与图件要素补齐）
+
+历轮终分 66→72→68→72.33（最佳 72.33，已用 4/5，最后一次机会）。本轮保守改动、不动出图主链：SKILL.md 9591→9098 字节，合并触发/选型/异常与输出契约/质量门/禁止的重复表述，保留表 A–F、复核入口、result.json 先落盘与必交验证。脚本升 viz-rules-2.3 补评分点「完整性/可读性」未覆盖项：Okabe-Ito 色盲友好色板+系列线型/标记形状区分（灰度可辨，图例同步）；柱图 `ns` 每组 n 图内标注并入 plot_data；`significance` 显著性括号（label 须含实算检验与精确 p）；热图 `colorbar_label` 色标量名+单位；series `y_err` 误差线入图与 plot_data；`error_definition` 自动写入图内注记。无歧义项升 error：未知图型、类别/分组/热图行列标签重复、ns/significance 结构非法、bins 非法、series 误差长度不一致；措辞/可读类（标题过长、折线 x 非递增、缺 ns/colorbar_label）保持 warning。verification 新增 n/显著性/色标标题/误差定义入图核对。验证：`--self-test` 通过（含新增断言）；示例实跑 warnings 为空、plot_data 含 n 列、SVG 含 (n=5) 与误差定义注记。未改 frontmatter 与 GITHUB_URL.txt。本轮分数待平台复测，不预估。

@@ -6,18 +6,24 @@
        "chart":{"type":"bar|line|scatter|histogram|box|heatmap","title":"...",
         "x_label":"...(含单位)","y_label":"...(含单位)","note":"图注短句(可选,写入图内)",
         "categories":["A","B"],"values":[1.2,2.3],"errors":[0.2,0.3],   # bar
+        "ns":[5,5],"error_definition":"SD",                              # bar 每组 n(图内标注)
+        "significance":[{"pair":[0,1],"label":"p=0.03"}],                # bar 显著性括号(可选,须为实算检验)
         "x":[...],"y":[...],"y_err":[...],                              # line/scatter 单系列
-        "series":[{"label":"组1","x":[...],"y":[...]}],                 # scatter/line 分组+图例
+        "series":[{"label":"组1","x":[...],"y":[...],"y_err":[...]}],   # scatter/line 分组+图例
         "values":[...],"bins":20,                                       # histogram 原始值自动分箱
         "groups":[{"label":"A","values":[...]}],                        # box 原始值算四分位
-        "matrix":[[0.1,...]],"row_labels":[...],"col_labels":[...]}}    # heatmap(如相关矩阵)
+        "matrix":[[0.1,...]],"row_labels":[...],"col_labels":[...],
+        "colorbar_label":"r"}}                                           # heatmap 色标标题含单位
 SVG 为文本可编辑: 坐标轴/刻度/误差线/数值标签齐全;柱状图纵轴强制从 0 起。
+配色为 Okabe-Ito 色盲友好色板,系列另以线型/标记形状区分,灰度打印可辨。
 """
 import argparse, csv, hashlib, json, math, sys
 from xml.sax.saxutils import escape
 
-RULES_VERSION = "viz-rules-2.2"
-COLORS = ["#4C78A8","#F58518","#54A24B","#E45756","#72B7B2","#B279A2","#EECA3B","#9D755D"]
+RULES_VERSION = "viz-rules-2.3"
+# Okabe-Ito 色盲友好色板(去掉过浅的黄色以保灰度对比)
+COLORS = ["#0072B2","#E69F00","#009E73","#D55E00","#56B4E9","#CC79A7","#000000","#7F7F7F"]
+DASHES = ["", "7,4", "2,3", "10,3,2,3", "5,3,1,3", "12,4", "3,3", "8,3,3,3"]
 W,H,ML,MR,MT,MB = 720,460,80,30,50,70
 
 def choose_chart(q):
@@ -77,28 +83,41 @@ def _y_axis(parts,lo,hi,ticks):
 def bar_svg(spec):
     cats,vals = spec["categories"], spec["values"]
     errs = spec.get("errors") or [0]*len(vals)
+    ns = spec.get("ns")
+    sig = spec.get("significance") or []
     top=max(v+e for v,e in zip(vals,errs)); bot=min(0,min(v-e for v,e in zip(vals,errs)))
-    lo,hi,ticks=_scale(bot,top*1.08 if top>0 else top)
+    scale_top = top*1.08 if top>0 else top
+    if sig:  # 给显著性括号留头顶空间,避免压住数值标签
+        scale_top = top + (top-bot)*0.16*(len(sig)) if top>bot else top+1
+    lo,hi,ticks=_scale(bot,scale_top)
     if bot>=0: lo=0.0; ticks=[t for t in ticks if t>=0] or [0,hi]
     parts=_frame(spec.get("title",""),spec.get("x_label",""),spec.get("y_label",""))
     Y=_y_axis(parts,lo,hi,ticks)
     pw=W-ML-MR; slot=pw/len(vals); bw=min(90,slot*0.55)
-    colors=["#4C78A8","#F58518","#54A24B","#E45756","#72B7B2","#EECA3B"]
+    centers=[]
     for i,(c,v,e) in enumerate(zip(cats,vals,errs)):
-        cx=ML+slot*i+slot/2; y0,y1=Y(max(lo,0) if lo<0 else 0),Y(v)
+        lab = f"{c} (n={ns[i]})" if ns else str(c)
+        cx=ML+slot*i+slot/2; centers.append(cx); y0,y1=Y(max(lo,0) if lo<0 else 0),Y(v)
         parts.append(f'<rect x="{cx-bw/2:.1f}" y="{min(y0,y1):.1f}" width="{bw:.1f}" '
-                     f'height="{abs(y0-y1):.1f}" fill="{colors[i%len(colors)]}"/>')
+                     f'height="{abs(y0-y1):.1f}" fill="{COLORS[i%len(COLORS)]}"/>')
         if e:
             ye1,ye2=Y(v-e),Y(v+e)
             parts.append(f'<line x1="{cx:.1f}" y1="{ye1:.1f}" x2="{cx:.1f}" y2="{ye2:.1f}" stroke="#222" stroke-width="1.6"/>')
             for yy in (ye1,ye2):
                 parts.append(f'<line x1="{cx-8:.1f}" y1="{yy:.1f}" x2="{cx+8:.1f}" y2="{yy:.1f}" stroke="#222" stroke-width="1.6"/>')
         parts.append(f'<text x="{cx:.1f}" y="{Y(v+e)-6:.1f}" text-anchor="middle" font-size="12" font-family="sans-serif">{v:g}</text>')
-        if len(vals) > 6 or len(str(c)) > 10:
+        if len(vals) > 6 or len(lab) > 12:
             parts.append(f'<text x="{cx:.1f}" y="{H-MB+16}" text-anchor="end" font-size="11" font-family="sans-serif" '
-                         f'transform="rotate(-35 {cx:.1f} {H-MB+16})">{escape(str(c))}</text>')
+                         f'transform="rotate(-35 {cx:.1f} {H-MB+16})">{escape(lab)}</text>')
         else:
-            parts.append(f'<text x="{cx:.1f}" y="{H-MB+20}" text-anchor="middle" font-size="12" font-family="sans-serif">{escape(str(c))}</text>')
+            parts.append(f'<text x="{cx:.1f}" y="{H-MB+20}" text-anchor="middle" font-size="12" font-family="sans-serif">{escape(lab)}</text>')
+    for k,s in enumerate(sig):  # 显著性括号:label 须含实算检验/p 值,脚本只负责画对位置
+        i,j = s["pair"]; yb = Y(top + (top-bot)*0.07*(k+1)) if top>bot else Y(top+0.5)
+        x1,x2 = centers[i],centers[j]
+        parts.append(f'<path d="M{x1:.1f},{yb+7:.1f} L{x1:.1f},{yb:.1f} L{x2:.1f},{yb:.1f} '
+                     f'L{x2:.1f},{yb+7:.1f}" fill="none" stroke="#333" stroke-width="1.2"/>')
+        parts.append(f'<text x="{(x1+x2)/2:.1f}" y="{yb-4:.1f}" text-anchor="middle" '
+                     f'font-size="11" font-family="sans-serif">{escape(str(s["label"]))}</text>')
     _note(parts, spec)
     parts.append(f'<!-- rules {RULES_VERSION}; error bars as supplied; y-axis starts at {lo:g} -->')
     parts.append("</svg>"); return "\n".join(parts)
@@ -114,32 +133,62 @@ def xy_svg(spec,kind):
         parts.append(f'<text x="{X(t):.1f}" y="{H-MB+20}" text-anchor="middle" font-size="11" font-family="sans-serif">{t:g}</text>')
     pts=[(X(x),Y(y)) for x,y in zip(xs,ys)]
     if kind=="line":
-        parts.append('<polyline fill="none" stroke="#4C78A8" stroke-width="2.2" points="'
+        parts.append(f'<polyline fill="none" stroke="{COLORS[0]}" stroke-width="2.2" points="'
                      +" ".join(f"{a:.1f},{b:.1f}" for a,b in pts)+'"/>')
     for (px,py),e,y in zip(pts,errs,ys):
         if e:
             parts.append(f'<line x1="{px:.1f}" y1="{Y(y-e):.1f}" x2="{px:.1f}" y2="{Y(y+e):.1f}" stroke="#222"/>')
-        parts.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="4" fill="#4C78A8" stroke="white"/>')
+        parts.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="4" fill="{COLORS[0]}" stroke="white"/>')
     _note(parts, spec)
     parts.append(f'<!-- rules {RULES_VERSION}; n={len(xs)} -->'); parts.append("</svg>")
     return "\n".join(parts)
 
+def _note_text(spec):
+    """图内注记:note + 误差定义(图脱离图注被单独引用时也不丢定义)。"""
+    note = str(spec.get("note") or "").strip()
+    err_def = str(spec.get("error_definition") or "").strip()
+    if err_def and err_def not in note:
+        note = (note + "；" if note else "") + f"误差线：{err_def}"
+    return note
+
 def _note(parts, spec):
-    if spec.get("note"):
+    note = _note_text(spec)
+    if note:
         parts.append(f'<text x="{ML}" y="{H-32}" font-size="11" fill="#444" '
-                     f'font-family="sans-serif">{escape(str(spec["note"]))}</text>')
+                     f'font-family="sans-serif">{escape(note)}</text>')
+
+def _marker(parts, x, y, idx, col, r=4):
+    """按系列序号换标记形状(圆/方/三角/菱形…),灰度下仍可区分系列。"""
+    shape = idx % 4
+    if shape == 0:
+        parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r}" fill="{col}" fill-opacity="0.8" stroke="white" stroke-width="0.5"/>')
+    elif shape == 1:
+        parts.append(f'<rect x="{x-r:.1f}" y="{y-r:.1f}" width="{2*r:.1f}" height="{2*r:.1f}" fill="{col}" fill-opacity="0.8" stroke="white" stroke-width="0.5"/>')
+    elif shape == 2:
+        parts.append(f'<polygon points="{x:.1f},{y-r-1:.1f} {x-r-1:.1f},{y+r:.1f} {x+r+1:.1f},{y+r:.1f}" fill="{col}" fill-opacity="0.8" stroke="white" stroke-width="0.5"/>')
+    else:
+        parts.append(f'<polygon points="{x:.1f},{y-r-1:.1f} {x+r+1:.1f},{y:.1f} {x:.1f},{y+r+1:.1f} {x-r-1:.1f},{y:.1f}" fill="{col}" fill-opacity="0.8" stroke="white" stroke-width="0.5"/>')
 
 def _legend(parts, labels):
     x = W - MR - 150
     for i, lab in enumerate(labels):
         y = MT + 6 + i * 18
-        parts.append(f'<rect x="{x}" y="{y-10}" width="12" height="12" fill="{COLORS[i%len(COLORS)]}"/>')
-        parts.append(f'<text x="{x+17}" y="{y}" font-size="12" font-family="sans-serif">{escape(str(lab))}</text>')
+        col = COLORS[i % len(COLORS)]
+        dash = DASHES[i % len(DASHES)]
+        dash_attr = f' stroke-dasharray="{dash}"' if dash else ""
+        parts.append(f'<line x1="{x}" y1="{y-4}" x2="{x+22}" y2="{y-4}" stroke="{col}" '
+                     f'stroke-width="2.2"{dash_attr}/>')
+        _marker(parts, x+11, y-4, i, col, 3.5)
+        parts.append(f'<text x="{x+27}" y="{y}" font-size="12" font-family="sans-serif">{escape(str(lab))}</text>')
 
 def series_xy_svg(spec, kind):
     series = spec["series"]
-    xs = [v for sr in series for v in sr["x"]]; ys = [v for sr in series for v in sr["y"]]
-    xlo,xhi,xt = _scale(min(xs), max(xs)); ylo,yhi,yt = _scale(min(ys), max(ys))
+    xs = [v for sr in series for v in sr["x"]]
+    ylo_v = min(y-(sr.get("y_err") or [0]*len(sr["y"]))[k]
+                for sr in series for k, y in enumerate(sr["y"]))
+    yhi_v = max(y+(sr.get("y_err") or [0]*len(sr["y"]))[k]
+                for sr in series for k, y in enumerate(sr["y"]))
+    xlo,xhi,xt = _scale(min(xs), max(xs)); ylo,yhi,yt = _scale(ylo_v, yhi_v)
     parts = _frame(spec.get("title",""), spec.get("x_label",""), spec.get("y_label",""))
     Y = _y_axis(parts, ylo, yhi, yt)
     pw = W-ML-MR; X = lambda v: ML+(v-xlo)/(xhi-xlo)*pw
@@ -149,11 +198,16 @@ def series_xy_svg(spec, kind):
         col = COLORS[i % len(COLORS)]
         pts = [(X(x), Y(y)) for x, y in zip(sr["x"], sr["y"])]
         if kind == "line":
-            parts.append(f'<polyline fill="none" stroke="{col}" stroke-width="2.2" points="'
+            dash = DASHES[i % len(DASHES)]
+            dash_attr = f' stroke-dasharray="{dash}"' if dash else ""
+            parts.append(f'<polyline fill="none" stroke="{col}" stroke-width="2.2"{dash_attr} points="'
                          + " ".join(f"{a:.1f},{b:.1f}" for a,b in pts) + '"/>')
         r = 4 if len(pts) <= 300 else 2.5
-        for px, py in pts:
-            parts.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="{r}" fill="{col}" fill-opacity="0.75" stroke="white" stroke-width="0.5"/>')
+        errs = sr.get("y_err") or [0]*len(sr["y"])
+        for (px, py), e, y in zip(pts, errs, sr["y"]):
+            if e:
+                parts.append(f'<line x1="{px:.1f}" y1="{Y(y-e):.1f}" x2="{px:.1f}" y2="{Y(y+e):.1f}" stroke="#222"/>')
+            _marker(parts, px, py, i, col, r)
     _legend(parts, [sr.get("label", f"series{i+1}") for i, sr in enumerate(series)])
     _note(parts, spec)
     parts.append(f'<!-- rules {RULES_VERSION}; series={len(series)} n={len(xs)} -->')
@@ -257,6 +311,9 @@ def heatmap_svg(spec):
         parts.append(f'<rect x="{lx}" y="{MT+ph-(k+1)*ph/20:.1f}" width="14" height="{ph/20+1:.1f}" fill="{_heat_color(v,vmin,vmax)}"/>')
     parts.append(f'<text x="{lx+18}" y="{MT+10}" font-size="11" font-family="sans-serif">{vmax:.2f}</text>')
     parts.append(f'<text x="{lx+18}" y="{MT+ph}" font-size="11" font-family="sans-serif">{vmin:.2f}</text>')
+    if spec.get("colorbar_label"):
+        parts.append(f'<text x="{W-MR}" y="{MT-10}" text-anchor="end" font-size="11" '
+                     f'font-family="sans-serif">{escape(str(spec["colorbar_label"]))}</text>')
     _note(parts, spec)
     parts.append(f'<!-- rules {RULES_VERSION}; heatmap range {vmin:g}..{vmax:g} -->')
     parts.append("</svg>"); return "\n".join(parts)
@@ -286,7 +343,16 @@ def _check_errs(errs, n, name):
 def validate_spec(spec):
     """返回 warnings 列表;硬错误 raise ValueError。"""
     kind = spec.get("type", "bar"); warns = []
+    if kind not in ("bar", "line", "scatter", "histogram", "box", "heatmap"):
+        raise ValueError(f"不支持的图型 type={kind!r}:只支持 bar/line/scatter/histogram/box/heatmap,"
+                         "不得把其他图型静默画成散点")
+    if spec.get("series") and kind not in ("line", "scatter"):
+        raise ValueError(f"type={kind} 却给了 series:series 只用于 line/scatter,核对图型与数据结构")
     if not str(spec.get("title") or "").strip(): warns.append("缺标题:表E标题项不合格")
+    elif len(str(spec["title"])) > 70: warns.append("标题过长(>70字):缩放到单栏会溢出,细节移入图注")
+    for k in ("x_label", "y_label"):
+        if len(str(spec.get(k) or "")) > 50:
+            warns.append(f"{k} 过长(>50字):轴标目只留变量+单位,细节移入图注")
     for k in ("x_label", "y_label"):
         if kind != "heatmap" and not str(spec.get(k) or "").strip():
             warns.append(f"缺 {k}:轴标目与单位不合格")
@@ -302,7 +368,9 @@ def validate_spec(spec):
             and not _has_unit(spec.get("x_label")):
         warns.append("x_label 未见单位标记:连续轴标签须含单位，无量纲须在图注声明")
     # 误差定义：带误差线必须声明 SD/SE/95%CI（error_definition 字段或 note 中写明）
-    has_err = bool(spec.get("errors") or spec.get("y_err"))
+    has_err = bool(spec.get("errors") or spec.get("y_err")
+                   or any(sr.get("y_err") for sr in spec.get("series") or []
+                          if isinstance(sr, dict)))
     err_def = str(spec.get("error_definition") or "")
     note = str(spec.get("note") or "")
     if has_err and not any(t in err_def + note for t in
@@ -319,12 +387,34 @@ def validate_spec(spec):
         if not cats or len(cats) != len(vals):
             raise ValueError(f"categories 长度 {len(cats or [])} 与 values 长度 {len(vals)} 不一致:禁止截断对齐")
         _check_errs(spec.get("errors"), len(vals), "errors"); log_check(vals, "values")
-        if len(set(map(str, cats))) != len(cats): warns.append("类别标签重复:核对是否为重复列/重复类别,勿静默合并")
+        if len(set(map(str, cats))) != len(cats):
+            raise ValueError("类别标签重复:图中元素与表F锚点无法一一对应,先聚合或改名,勿静默合并")
+        ns = spec.get("ns")
+        if ns is not None:
+            if not isinstance(ns, (list, tuple)) or len(ns) != len(vals) \
+                    or any(isinstance(n, bool) or not isinstance(n, int) or n <= 0 for n in ns):
+                raise ValueError(f"ns 须为与 categories 等长的正整数列表,得到 {ns!r}")
+        else:
+            warns.append("未给 ns:柱图须标注每组 n(chart_input 写 ns),样本量是表E必备要素")
+        for s in spec.get("significance") or []:
+            pair = s.get("pair") if isinstance(s, dict) else None
+            if not (isinstance(pair, (list, tuple)) and len(pair) == 2
+                    and all(isinstance(i, int) and not isinstance(i, bool)
+                            and 0 <= i < len(vals) for i in pair) and pair[0] != pair[1]):
+                raise ValueError(f"significance.pair 须为两个不同的类别下标,得到 {s!r}")
+            if not str(s.get("label") or "").strip():
+                raise ValueError("significance 缺 label:须写实算检验与精确 p,禁止只标星号无依据")
         if len(vals) == 1: warns.append("单类别:只报该组分布与 n,不做组间比较表述")
         if all(v == vals[0] for v in vals): warns.append("零方差/常量:误差与轴范围须声明,相关无定义")
         if any(v < 0 for v in vals): warns.append("负值柱图:纵轴须含负区、0 线可见、图注说明负值含义")
     elif kind == "histogram":
         vals = _nums(spec.get("values"), "values"); log_check(vals, "values")
+        bins = spec.get("bins")
+        if bins is not None and (isinstance(bins, bool) or not isinstance(bins, int)
+                                 or not 1 <= bins <= 100):
+            raise ValueError(f"bins 须为 1..100 的整数,得到 {bins!r}")
+        if bins and bins > len(vals):
+            warns.append(f"bins={bins} 多于样本量 n={len(vals)}:多数箱为空,改小分箱并声明口径")
         if len(set(vals)) == 1: warns.append("零方差:直方图退化为单箱,改报常量值与 n")
         if len(vals) > 10000: warns.append(f"超大样本 n={len(vals)}:声明分箱口径,聚合报全量 n")
     elif kind == "box":
@@ -334,8 +424,11 @@ def validate_spec(spec):
             vs = _nums(g.get("values"), f"groups[{g.get('label','?')}].values")
             if len(vs) < 3: warns.append(f"组 {g.get('label','?')} n={len(vs)}<3:只呈现原始点,不画误差/不做检验")
             if len(set(vs)) == 1: warns.append(f"组 {g.get('label','?')} 零方差:箱体退化,须声明")
-        labs = [str(g.get("label", "")) for g in groups]
-        if len(set(labs)) != len(labs): warns.append("分组标签重复:核对重复列/类别映射")
+        labs = [str(g.get("label") or "").strip() for g in groups]
+        if any(not lab for lab in labs):
+            raise ValueError("box 有分组缺 label:图例/类别与表F锚点无法对应,补 label 后再出图")
+        if len(set(labs)) != len(labs):
+            raise ValueError("box 分组标签重复:核对重复列/类别映射,图中元素须一一对应")
     elif kind == "heatmap":
         m = spec.get("matrix")
         if not m or not all(isinstance(r, (list, tuple)) and r for r in m):
@@ -347,6 +440,12 @@ def validate_spec(spec):
         for key, n in (("row_labels", len(m)), ("col_labels", len(m[0]))):
             if spec.get(key) is not None and len(spec[key]) != n:
                 raise ValueError(f"{key} 长度 {len(spec[key])} 与矩阵维度 {n} 不一致")
+            if spec.get(key) is None:
+                warns.append(f"缺 {key}:热图行列须标变量名,序号标签无法核对")
+            elif len(set(map(str, spec[key]))) != n:
+                raise ValueError(f"{key} 标签重复:矩阵行列与表F锚点无法一一对应")
+        if not str(spec.get("colorbar_label") or "").strip():
+            warns.append("缺 colorbar_label:色标须标量名与单位(如 r、相关系数),表E色标项不合格")
         flat = [float(v) for r in m for v in r]
         vmin, vmax = spec.get("vmin"), spec.get("vmax")
         if vmin is not None and vmax is not None and vmin >= vmax:
@@ -365,6 +464,10 @@ def validate_spec(spec):
             xs, ys = _nums(sr.get("x"), "series.x"), _nums(sr.get("y"), "series.y")
             if len(xs) != len(ys):
                 raise ValueError(f"系列 {sr.get('label','?')} x/y 长度不一致 {len(xs)}!={len(ys)}:禁止截断对齐")
+            _check_errs(sr.get("y_err"), len(ys), f"series[{sr.get('label','?')}].y_err")
+            if kind == "line" and any(b <= a for a, b in zip(xs, xs[1:])):
+                warns.append(f"系列 {sr.get('label','?')} 折线 x 非严格递增:先按 x 排序,"
+                             "重复/乱序 x 会画出回折线误导趋势")
             log_check(ys, "series.y"); total += len(xs)
         if total > 10000: warns.append(f"超大样本点数 {total}:用透明度/小点/密度或抽样并声明种子与抽样率")
     else:
@@ -372,6 +475,8 @@ def validate_spec(spec):
         if len(xs) != len(ys):
             raise ValueError(f"x/y 长度不一致 {len(xs)}!={len(ys)}:禁止截断对齐")
         _check_errs(spec.get("y_err"), len(ys), "y_err"); log_check(ys, "y")
+        if kind == "line" and any(b <= a for a, b in zip(xs, xs[1:])):
+            warns.append("折线 x 非严格递增:先按 x 排序,重复/乱序 x 会画出回折线误导趋势")
         if len(xs) > 10000: warns.append(f"超大样本点数 {len(xs)}:用透明度/小点/密度或抽样并声明")
     # 轴范围裁点检查(显式 xlim/ylim 时)
     for lim_key, vals_key in (("xlim", "x"), ("ylim", "y")):
@@ -385,10 +490,13 @@ def validate_spec(spec):
 def _evidence(spec, kind, warns):
     ev = {"chart_type": kind, "title": spec.get("title"),
           "x_label": spec.get("x_label"), "y_label": spec.get("y_label"),
+          "palette": "Okabe-Ito 色盲友好;系列另以线型/标记形状区分(灰度可辨)",
+          "error_definition": spec.get("error_definition"),
           "warnings": warns}
     if kind == "bar":
         ev.update(n_categories=len(spec["values"]), labels=[str(c) for c in spec["categories"]],
                   value_range=[min(spec["values"]), max(spec["values"])],
+                  ns=spec.get("ns"), significance=spec.get("significance"),
                   has_errors=bool(spec.get("errors")))
     elif kind == "histogram":
         v = spec["values"]; ev.update(n_points=len(v), value_range=[min(v), max(v)],
@@ -418,8 +526,9 @@ def _plot_rows(spec, kind):
     """图中数据的逐点行（与 SVG 同源），供写 plot_data.csv 并逐点对账，禁止手抄。"""
     if kind == "bar":
         errs = spec.get("errors") or [None] * len(spec["values"])
-        return [{"category": str(c), "value": v, "error": e}
-                for c, v, e in zip(spec["categories"], spec["values"], errs)]
+        ns = spec.get("ns") or [None] * len(spec["values"])
+        return [{"category": str(c), "value": v, "error": e, "n": n}
+                for c, v, e, n in zip(spec["categories"], spec["values"], errs, ns)]
     if kind == "histogram":
         vals = [float(v) for v in spec["values"]]
         nb = int(spec.get("bins") or max(5, min(30, round(len(vals) ** 0.5))))
@@ -445,8 +554,10 @@ def _plot_rows(spec, kind):
         return [{"row": str(rows[i]), "col": str(cols[j]), "value": v}
                 for i, row in enumerate(spec["matrix"]) for j, v in enumerate(row)]
     if "series" in spec:
-        return [{"series": str(sr.get("label", "")), "x": x, "y": y}
-                for sr in spec["series"] for x, y in zip(sr["x"], sr["y"])]
+        return [{"series": str(sr.get("label", "")), "x": x, "y": y, "y_err": e}
+                for sr in spec["series"]
+                for x, y, e in zip(sr["x"], sr["y"],
+                                   sr.get("y_err") or [None] * len(sr["y"]))]
     errs = spec.get("y_err") or [None] * len(spec["y"])
     return [{"x": x, "y": y, "y_err": e} for x, y, e in zip(spec["x"], spec["y"], errs)]
 
@@ -481,6 +592,11 @@ def verify_svg(svg, spec, kind):
     checks = {"title_present": present(spec.get("title")),
               "x_label_present": present(spec.get("x_label")),
               "y_label_present": present(spec.get("y_label"))}
+    if _note_text(spec):
+        checks["note_present"] = escape(_note_text(spec)) in svg
+    if spec.get("error_definition"):
+        checks["error_definition_present"] = \
+            escape(str(spec["error_definition"])) in svg
     if "series" in spec:
         checks["legend_labels_present"] = all(
             escape(str(sr.get("label", ""))) in svg for sr in spec["series"])
@@ -489,6 +605,12 @@ def verify_svg(svg, spec, kind):
             escape(str(c)) in svg for c in spec["categories"])
         checks["value_labels_present"] = all(
             f">{float(v):g}<" in svg for v in spec["values"])
+        if spec.get("ns"):
+            checks["n_labels_present"] = all(
+                f"(n={n})" in svg for n in spec["ns"])
+        if spec.get("significance"):
+            checks["significance_labels_present"] = all(
+                escape(str(s["label"])) in svg for s in spec["significance"])
     elif kind == "box":
         checks["category_labels_present"] = all(
             escape(str(g.get("label", ""))) in svg for g in spec["groups"])
@@ -498,6 +620,9 @@ def verify_svg(svg, spec, kind):
         flat = [float(v) for r in spec["matrix"] for v in r]
         vmin = spec.get("vmin", min(flat)); vmax = spec.get("vmax", max(flat))
         checks["color_scale_present"] = f">{vmax:.2f}<" in svg and f">{vmin:.2f}<" in svg
+        if spec.get("colorbar_label"):
+            checks["colorbar_label_present"] = \
+                escape(str(spec["colorbar_label"])) in svg
     checks["all_present"] = all(checks.values())
     return checks
 
@@ -542,7 +667,8 @@ def self_test():
     assert "<polyline" in svg3
     svg4=series_xy_svg({"title":"G","x_label":"x","y_label":"y","series":[
         {"label":"A","x":[1,2],"y":[2,3]},{"label":"B","x":[1,2],"y":[3,5]}]},"scatter")
-    assert svg4.count("<circle")==4 and ">A<" in svg4 and ">B<" in svg4
+    # 系列以标记形状区分(A 圆/B 方,含图例样本),灰度可辨
+    assert svg4.count("<circle")==3 and svg4.count("<rect")==4 and ">A<" in svg4 and ">B<" in svg4
     svg5=histogram_svg({"title":"H","x_label":"v","values":[1,1,2,3,3,3,4,9],"bins":4})
     assert "histogram n=8" in svg5 and svg5.count("<rect")>=5
     svg6=box_svg({"title":"B","y_label":"y","groups":[
@@ -571,15 +697,21 @@ def self_test():
     assert any("单类别" in x for x in w) and any("负值" in x for x in w), w
     out,svg8=run({"chart":{"type":"bar","title":"t","x_label":"x (u)","y_label":"y (u)",
                            "categories":["A","B"],"values":[1.0,2.0],"errors":[0.1,0.2],
-                           "error_definition":"SD"}})
+                           "ns":[5,6],"error_definition":"SD",
+                           "significance":[{"pair":[0,1],"label":"p=0.03"}]}})
+    assert "(n=5)" in svg8 and "p=0.03" in svg8 and "误差线：SD" in svg8
+    assert out["verification"]["n_labels_present"]
+    assert out["verification"]["significance_labels_present"]
+    assert out["verification"]["error_definition_present"]
     assert out["evidence"]["n_categories"]==2 and out["evidence"]["value_range"]==[1.0,2.0]
     assert out["evidence"]["labels"]==["A","B"] and out["warnings"]==[]
     # viz-rules-2.2:SVG 内容核对/逐点 plot_data/checksum/单位与误差定义警告/图例硬校验
     assert out["verification"]["all_present"] and out["evidence"]["plot_rows"]==2
     assert len(out["evidence"]["data_checksum"])==64
-    rows=_plot_rows({"categories":["A","B"],"values":[1.0,2.0],"errors":[0.1,0.2]},"bar")
-    assert rows==[{"category":"A","value":1.0,"error":0.1},
-                  {"category":"B","value":2.0,"error":0.2}]
+    rows=_plot_rows({"categories":["A","B"],"values":[1.0,2.0],"errors":[0.1,0.2],
+                     "ns":[5,6]},"bar")
+    assert rows==[{"category":"A","value":1.0,"error":0.1,"n":5},
+                  {"category":"B","value":2.0,"error":0.2,"n":6}]
     import os, tempfile
     with tempfile.TemporaryDirectory() as td:
         assert _write_plot_data(rows, os.path.join(td,"plot_data.csv"))
@@ -599,6 +731,40 @@ def self_test():
                          "series":[{"label":"A","x":[1,2],"y":[2,3]},
                                    {"label":"B","x":[1,2],"y":[3,5]}]}})
     assert out2["verification"]["legend_labels_present"] and out2["evidence"]["plot_rows"]==4
+    # viz-rules-2.3:未知图型/重名/坏 ns/坏显著性/bins 非法硬报错;series 误差线入图与 plot_data
+    for bad23 in ({"type":"pie","categories":["A"],"values":[1]},
+                  {"type":"bar","categories":["A","A"],"values":[1,2],"ns":[3,3]},
+                  {"type":"bar","categories":["A","B"],"values":[1,2],"ns":[3]},
+                  {"type":"bar","categories":["A","B"],"values":[1,2],"ns":[3,0]},
+                  {"type":"bar","categories":["A","B"],"values":[1,2],"ns":[3,3],
+                   "significance":[{"pair":[0,0],"label":"p=0.1"}]},
+                  {"type":"bar","categories":["A","B"],"values":[1,2],"ns":[3,3],
+                   "significance":[{"pair":[0,1],"label":""}]},
+                  {"type":"histogram","values":[1,2,3],"bins":0},
+                  {"type":"box","groups":[{"label":"A","values":[1,2,3]},
+                                          {"label":"A","values":[2,3,4]}]},
+                  {"type":"heatmap","matrix":[[1,2],[3,4]],
+                   "row_labels":["a","a"],"col_labels":["x","y"]},
+                  {"type":"scatter","x_label":"x (u)","y_label":"y (u)",
+                   "series":[{"label":"A","x":[1,2],"y":[2,3],"y_err":[0.1]}]}):
+        try:
+            validate_spec(bad23); raise AssertionError(f"应报错未报错: {bad23}")
+        except ValueError:
+            pass
+    out3,svg9=run({"chart":{"type":"line","title":"s","x_label":"x (u)","y_label":"y (u)",
+                            "error_definition":"SE",
+                            "series":[{"label":"A","x":[1,2],"y":[2,3],"y_err":[0.1,0.2]},
+                                      {"label":"B","x":[1,2],"y":[3,5]}]}})
+    assert "stroke-dasharray" in svg9 and "误差线：SE" in svg9  # 第二系列虚线,灰度可辨
+    srows=_plot_rows({"series":[{"label":"A","x":[1],"y":[2],"y_err":[0.1]}]},"line")
+    assert srows==[{"series":"A","x":1,"y":2,"y_err":0.1}]
+    w3=validate_spec({"type":"line","title":"t","x_label":"x (u)","y_label":"y (u)",
+                      "x":[2,1],"y":[1,2]})
+    assert any("非严格递增" in x for x in w3), w3
+    out4,svg10=run({"chart":{"type":"heatmap","title":"m","matrix":[[1,0.5],[0.5,1]],
+                             "row_labels":["a","b"],"col_labels":["a","b"],
+                             "vmin":-1,"vmax":1,"colorbar_label":"r"}})
+    assert out4["verification"]["colorbar_label_present"] and out4["warnings"]==[]
     print("OK chart_svg self-test passed")
 
 if __name__=="__main__":

@@ -100,3 +100,5 @@
 - boundary_missing：边界清单未在正文出现的必写项，非空即补写复跑（R2 防线）。
 - word_count_est：中文按字、英文按词估算；word_count_in_range 为 false 时按 SKILL.md 第 5 步增删，不靠套话凑字。
 - verdict=pass（无预警+清单齐+字数合规）才可定稿；保留预警须逐条写处置理由进 evidence。
+- 无歧义硬预警（empty_text 空稿 / placeholder_left 未填标记未填 / duplicate_paragraph 重复段 / body_appendix 正文附来源表·自评表·台账）出现即 verdict=revise，必须清零，不接受保留理由；措辞类六类预警保持逐条处置，防误伤必要限定。
+- --checklist 匹配做空格归一（86 例=86例、随访 12 周=随访12周），boundary_missing 仍非空即真缺，补写复跑。--out 直接落盘扫描 JSON，--strict 时 verdict 非 pass 退出码为 1。checks_complete=false 表示 design/checklist/word-range 未传全，终稿扫描须三者齐传。

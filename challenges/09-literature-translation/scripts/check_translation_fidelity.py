@@ -21,7 +21,8 @@ Checks per translated segment: number multiset (citations/DOI/formulas/
 labels masked first so one loss is not double-counted), units, citation
 markers, author-year citations, DOIs, URLs, formulas ($..$, $$..$$,
 \\(..\\)), figure/table/equation labels (Fig. 2a == 图 2a), acronyms kept,
-negation/hedge/contrast-conditional markers not silently dropped, hedge
+missing locator / invalid status / banned variant / author-year loss are
+errors (unambiguous); negation/hedge/contrast markers not silently dropped, hedge
 not upgraded to proof, sentence-count alignment, duplicate targets,
 Latin residue in a Chinese target, bracket balance, locator present;
 glossary term drift across segments (longest-match, so 退火处理 is not
@@ -167,12 +168,22 @@ def validate(doc):
         coverage[status] += 1
         if not (seg.get("locator") or seg.get("source_locator") or
                 seg.get("page") or seg.get("section")):
-            issues.append(issue("warning", "missing_locator", sid,
+            issues.append(issue("error", "missing_locator", sid,
                                 "段落无原文定位（locator/page/section），译文无法指回原文"))
+        if status not in ("translated", "retained_original", "unreadable"):
+            issues.append(issue("error", "invalid_status", sid,
+                                f"status={status!r} 非法，只许 translated/retained_original/unreadable，台账无法对账"))
+            continue
         if status in ("retained_original", "unreadable"):
             if status == "retained_original" and not tgt.strip():
                 issues.append(issue("error", "retained_without_text", sid,
                                     "声明保留原文但 target 为空，台账与交付不一致"))
+            if status == "retained_original" and src.strip() and tgt.strip() != src.strip():
+                issues.append(issue("warning", "retained_modified", sid,
+                                    "声明保留原文但 target 与 source 不一致：确已翻译改标 translated，否则逐字保留"))
+            if status == "unreadable" and tgt.strip() and tgt.strip() != src.strip():
+                issues.append(issue("warning", "unreadable_with_target", sid,
+                                    "标 unreadable 却有译文：能译改标 translated，不能译清空并登记不可读范围"))
             continue
         if not src.strip():
             issues.append(issue("error", "empty_source", sid, "原文段为空"))
@@ -182,10 +193,15 @@ def validate(doc):
             continue
         if src.strip() == tgt.strip() and len(src.strip()) > 20:
             issues.append(issue("error", "untranslated", sid, "译文与原文完全相同，疑似未译"))
-        if tgt.strip() in seen_targets and seen_targets[tgt.strip()] != sid:
-            issues.append(issue("warning", "duplicate_target", sid,
-                                f"译文与 {seen_targets[tgt.strip()]} 完全相同，疑似复制错位"))
-        seen_targets.setdefault(tgt.strip(), sid)
+        if tgt.strip() in seen_targets and seen_targets[tgt.strip()][0] != sid:
+            prev_sid, prev_src = seen_targets[tgt.strip()]
+            if prev_src.strip() != src.strip():
+                issues.append(issue("error", "duplicate_target", sid,
+                                    f"译文与 {prev_sid} 完全相同但原文不同，复制错位/漏译一段"))
+            else:
+                issues.append(issue("warning", "duplicate_target", sid,
+                                    f"原文与译文均与 {prev_sid} 相同，确认是原文重复而非台账重复登记"))
+        seen_targets.setdefault(tgt.strip(), (sid, src))
 
         checks = [
             ("number", [norm_number(t) for t in NUMBER.findall(mask_invariants(src))],
@@ -215,6 +231,9 @@ def validate(doc):
             if surname not in tgt:
                 issues.append(issue("error", "author_citation_missing", sid,
                                     f"著者-年引用 {surname} ({year}) 的作者名未保留原文拼写"))
+            elif year not in tgt:
+                issues.append(issue("error", "author_year_missing", sid,
+                                    f"著者-年引用 {surname} ({year}) 的年份未保留"))
 
         approved_by_term = {g.get("source_term"): as_list(g.get("approved"))
                             for g in glossary if isinstance(g, dict)}
@@ -293,7 +312,7 @@ def validate(doc):
                                     "可能意译漂移或漏译"))
             for t in used:
                 if t in variants:
-                    issues.append(issue("warning", "term_variant_used", sid,
+                    issues.append(issue("error", "term_variant_used", sid,
                                         f"术语「{term}」使用了非批准译法「{t}」，批准译法为 {approved}"))
 
     for sid, n in seen_ids.items():
@@ -398,6 +417,24 @@ def self_test():
                          "source": "Annealing was applied.",
                          "target": "进行了退火处理。"}]}
     assert validate(sub)["term_usage"] == {"annealing": {"退火处理": 1}}
+    # 无歧义项升 error：缺 locator / 禁用 variant / 非法 status / 异源同译 / 著者年份丢失
+    hard = {"segments": [
+        {"id": "S1", "source": "Yield rose after treatment.", "target": "处理后产率升高。"},
+        {"id": "S2", "locator": "p.2", "status": "done",
+         "source": "Yield fell after treatment.", "target": "处理后产率升高。"},
+        {"id": "S3", "locator": "p.3",
+         "source": "Smith et al. (2020) reported a rise.", "target": "Smith 等报告了升高。"}]}
+    hcodes = {i["code"]: i["level"] for i in validate(hard)["issues"]}
+    assert hcodes.get("missing_locator") == "error", hcodes
+    assert hcodes.get("invalid_status") == "error", hcodes
+    assert hcodes.get("author_year_missing") == "error", hcodes
+    dup = {"segments": [
+        {"id": "S1", "locator": "p.1", "source": "Yield rose sharply in spring.",
+         "target": "产率明显升高。"},
+        {"id": "S2", "locator": "p.2", "source": "Yield fell sharply in winter.",
+         "target": "产率明显升高。"}]}
+    dcodes = {i["code"]: i["level"] for i in validate(dup)["issues"]}
+    assert dcodes.get("duplicate_target") == "error", dcodes
     terms = extract_terms("Scanning electron microscopy (SEM) and SEM again; "
                           "X-ray diffraction (XRD). X-ray diffraction peaks.")
     assert any(a["term"] == "SEM" and a["expansion"] for a in terms["acronyms"]), terms
